@@ -1,73 +1,70 @@
-# Codex Image Sync Tauri
+# Codex Image Sync
 
-这是 `codex-image-sync` 的 Tauri + React + TypeScript 重构版本。
+用于扫描、筛选、预览并同步 Codex 生成图片的 Tauri 桌面工具。当前版本为 `0.2.0`。
+
+## 功能
+
+- 扫描 Codex 生成图片目录
+- 按时间、大小和处理状态筛选
+- 排序、分页、单选与多选
+- 预览图片并保持原始宽高比完整缩放
+- 忽略文件、Session 及管理忽略规则
+- 打开来源目录和目标目录
+- 使用 SHA-256 内容哈希识别已同步图片，避免重复复制
+- 同步时以 `Session_原文件名` 写入目标目录
+- 可选强制覆盖同名文件
+- 统计总数、忽略、已同步、已过滤、待同步和当前显示数量
 
 ## 技术栈
 
-- Tauri 2
-- React 19
-- TypeScript
+- Tauri 2 / Rust 2021
+- React 19 / TypeScript
 - Vite
-- Rust 后端命令
-- lucide-react 图标
+- lucide-react
 
-## 功能覆盖
+## 开发
 
-- 扫描 Codex 生成图片目录
-- 默认隐藏已同步和已忽略文件
-- 按时间、大小、状态筛选
-- 文件列表排序、全选、反选、清空选择
-- 右侧图片预览
-- 忽略文件 / 忽略Session
-- 忽略规则管理
-- 强制覆盖
-- 同步选中文件到目标目录
-- 状态统计：总数、忽略、已同步、已过滤、待同步、显示
-
-## 开发运行
-
-安装前端依赖：
+安装依赖：
 
 ```powershell
 npm install
 ```
 
-浏览器预览：
+浏览器预览使用演示数据，不读取本地图片：
 
 ```powershell
 npm run dev
 ```
 
-桌面运行需要先安装 Rust：
-
-```powershell
-winget install Rustlang.Rustup
-```
-
-安装后重启 PowerShell，确认：
-
-```powershell
-rustc --version
-cargo --version
-```
-
-然后运行 Tauri：
+运行桌面应用：
 
 ```powershell
 npm run tauri:dev
 ```
 
-打包：
+## 构建
+
+前端构建与类型检查：
+
+```powershell
+npm run build
+```
+
+生成桌面安装包：
 
 ```powershell
 npm run tauri:build
 ```
 
-## 当前验证
+桌面开发和构建需要已安装 Rust/Cargo。
 
-当前机器尚未安装 Rust/Cargo，因此本次已验证：
+## 同步规则
 
-- `npm run build` 前端构建通过
-- 浏览器预览界面可打开
+扫描目标目录时会计算图片内容哈希。只要内容相同，即使目标文件名或目录结构不同，也会标记为已同步。同步后的文件统一放在目标目录根部；存在 Session 时使用 `Session_原文件名`，没有 Session 时保留原文件名。
 
-Rust 安装后再执行 `npm run tauri:dev` 和 `npm run tauri:build` 验证桌面端。
+## 验证
+
+- `npm run build`
+- `cargo test --manifest-path src-tauri/Cargo.toml`
+
+界面设计约束和验证标准见 [`PROJECT_DESIGN.md`](PROJECT_DESIGN.md)。

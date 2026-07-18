@@ -1,6 +1,6 @@
 [package]
 name = "codex-image-sync-tauri"
-version = "0.1.0"
+version = "0.2.0"
 description = "Codex image sync utility"
 edition = "2021"
 
