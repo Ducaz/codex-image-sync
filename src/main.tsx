@@ -341,6 +341,18 @@ function App() {
     }, 350);
   }
 
+  function applyRecentDays(days: number) {
+    const end = new Date();
+    const start = new Date(end);
+    start.setDate(end.getDate() - days + 1);
+    void updateConfig({
+      startDate: formatDateOnly(start),
+      startTime: "00:00:00",
+      endDate: formatDateOnly(end),
+      endTime: "23:59:59",
+    });
+  }
+
   function toggleSort(key: SortKey) {
     if (sortKey !== key) {
       setSortKey(key);
@@ -476,6 +488,7 @@ function App() {
               onToggle={() => setOpenDatePicker(openDatePicker === "start" ? null : "start")}
               onClose={() => setOpenDatePicker(null)}
               onChange={(value) => updateConfig({ startDate: value.date, startTime: value.time })}
+              onPreset={applyRecentDays}
             />
             <DateTimeField
               label="结束"
@@ -486,6 +499,7 @@ function App() {
               onToggle={() => setOpenDatePicker(openDatePicker === "end" ? null : "end")}
               onClose={() => setOpenDatePicker(null)}
               onChange={(value) => updateConfig({ endDate: value.date, endTime: value.time })}
+              onPreset={applyRecentDays}
             />
           </div>
           <div className="filter-group size-filter">
@@ -588,6 +602,7 @@ function DateTimeField({
   onToggle,
   onClose,
   onChange,
+  onPreset,
 }: {
   label: string;
   placeholder: string;
@@ -597,6 +612,7 @@ function DateTimeField({
   onToggle: () => void;
   onClose: () => void;
   onChange: (value: { date: string; time: string }) => void;
+  onPreset: (days: number) => void;
 }) {
   const value = composeDateTimeInput(date, time);
   const display = value ? value.replace("T", " ") : "";
@@ -618,13 +634,30 @@ function DateTimeField({
       />
       {open && (
         <div className="datetime-popover">
-          <DayPicker
-            mode="single"
-            selected={selectedDate}
-            onSelect={(selectedDay) => {
-              if (selectedDay) onChange({ date: formatDateOnly(selectedDay), time: normalizeTime(time) });
-            }}
-          />
+          <div className="datetime-calendar">
+            <DayPicker
+              mode="single"
+              selected={selectedDate}
+              onSelect={(selectedDay) => {
+                if (selectedDay) onChange({ date: formatDateOnly(selectedDay), time: normalizeTime(time) });
+              }}
+            />
+            <div className="quick-ranges" aria-label="快捷日期范围">
+              <span>快捷范围</span>
+              {[1, 3, 7, 30].map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  onClick={() => {
+                    onPreset(days);
+                    onClose();
+                  }}
+                >
+                  最近 {days} 天
+                </button>
+              ))}
+            </div>
+          </div>
           <label className="time-input">
             <span>Time</span>
             <input type="time" step={1} value={normalizeTime(time)} onChange={(event) => onChange({ date, time: normalizeTime(event.target.value) })} />
