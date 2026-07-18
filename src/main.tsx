@@ -4,6 +4,7 @@ import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { DayPicker } from "react-day-picker";
+import { enUS, zhCN } from "react-day-picker/locale";
 import "react-day-picker/style.css";
 import {
   Check,
@@ -13,6 +14,7 @@ import {
   ExternalLink,
   FolderOpen,
   Image as ImageIcon,
+  Languages,
   RefreshCw,
   Search,
   Settings2,
@@ -20,6 +22,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { getInitialLanguage, languageStorageKey, translations, type Language, type Messages } from "./i18n";
 import "./styles.css";
 
 type SortKey = "relativePath" | "session" | "sizeBytes" | "createdAt" | "status";
@@ -133,10 +136,10 @@ function getThresholdBytes(config: AppConfig): number | null {
   return value * (config.sizeUnit === "MiB" ? 1024 * 1024 : 1024);
 }
 
-function statusText(status: ItemStatus): string {
-  if (status === "ignored") return "已忽略";
-  if (status === "synced") return "已同步";
-  return "待同步";
+function statusText(status: ItemStatus, text: Messages): string {
+  if (status === "ignored") return text.statusIgnored;
+  if (status === "synced") return text.statusSynced;
+  return text.statusPending;
 }
 
 function statusRank(status: ItemStatus): number {
@@ -203,6 +206,8 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 }
 
 function App() {
+  const [language, setLanguage] = useState<Language>(getInitialLanguage);
+  const text = translations[language];
   const [config, setConfig] = useState<AppConfig>(defaultConfig);
   const [allItems, setAllItems] = useState<ImageItem[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -213,7 +218,7 @@ function App() {
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(20);
   const [openDatePicker, setOpenDatePicker] = useState<"start" | "end" | null>(null);
-  const [message, setMessage] = useState("准备扫描");
+  const [message, setMessage] = useState(text.readyScan);
   const [rulesOpen, setRulesOpen] = useState(false);
   const scanTimer = useRef<number | null>(null);
 
@@ -234,6 +239,11 @@ function App() {
   }, []);
 
   useEffect(() => {
+    document.documentElement.lang = language;
+    localStorage.setItem(languageStorageKey, language);
+  }, [language]);
+
+  useEffect(() => {
     setPageIndex(0);
   }, [config, allItems, sortKey, sortDirection, pageSize]);
 
@@ -241,7 +251,7 @@ function App() {
     if (!desktopRuntime) {
       setConfig({ ...defaultConfig, sourceDir: "C:\\Users\\demo\\.codex\\generated_images", targetDir: "D:\\Pictures\\Codex" });
       setAllItems(makeDemoItems());
-      setMessage("浏览器预览模式：安装 Rust 后可运行 Tauri 桌面版。");
+      setMessage(text.browserModeNotice);
       return;
     }
     const loaded = await call<AppConfig>("load_config");
@@ -256,18 +266,18 @@ function App() {
 
   async function chooseDirectory(kind: "source" | "target") {
     try {
-      setMessage("正在打开目录选择...");
+      setMessage(text.openingDirectory);
       const selectedDir = await open({ directory: true, multiple: false });
       if (typeof selectedDir !== "string") {
-        setMessage("已取消选择。");
+        setMessage(text.selectionCancelled);
         return;
       }
       const next = { ...config, [kind === "source" ? "sourceDir" : "targetDir"]: winPath(selectedDir) };
       await persist(next);
-      setMessage(kind === "source" ? "来源目录已更新。" : "目标目录已更新。");
+      setMessage(text.directoryUpdated(kind === "source" ? text.source : text.target));
       await scan(next);
     } catch (error) {
-      setMessage(`目录选择失败：${String(error)}`);
+      setMessage(text.directorySelectionFailed(String(error)));
     }
   }
 
@@ -275,14 +285,14 @@ function App() {
     const selectedPath = path.trim();
     if (!selectedPath) return;
     if (!desktopRuntime) {
-      setMessage("浏览器预览模式无法打开本地路径。");
+      setMessage(text.browserCannotOpen);
       return;
     }
     try {
       await openPath(selectedPath);
-      setMessage(`${label}目录已打开。`);
+      setMessage(text.directoryOpened(label));
     } catch (error) {
-      setMessage(`${label}目录打开失败：${String(error)}`);
+      setMessage(text.directoryOpenFailed(label, String(error)));
     }
   }
 
@@ -295,7 +305,7 @@ function App() {
       setAllItems(makeDemoItems());
       return;
     }
-    setMessage("扫描中...");
+    setMessage(text.scanning);
     const items = await call<ImageItem[]>("scan_images", {
       sourceDir: nextConfig.sourceDir,
       targetDir: nextConfig.targetDir,
@@ -304,24 +314,24 @@ function App() {
     setAllItems(items);
     setSelected(new Set());
     setLastSelectedPath(null);
-    setMessage(`扫描完成：${items.length} 个文件`);
+    setMessage(text.scanComplete(items.length));
   }
 
   async function syncSelected() {
     const items = sortedVisible.filter((item) => selected.has(item.relativePath) && item.status === "pending");
     if (!items.length) {
-      setMessage("请选择待同步文件。");
+      setMessage(text.choosePending);
       return;
     }
     if (!config.targetDir) {
-      setMessage("请先选择目标目录。");
+      setMessage(text.chooseTarget);
       return;
     }
     const result = await call<{ copied: number; skippedExisting: number; skippedIgnored: number; errors: string[] }>(
       "sync_images",
       { targetDir: config.targetDir, items, ignoreRules: config.ignoreRules, forceOverwrite: config.forceOverwrite },
     );
-    setMessage(`复制 ${result.copied}，已存在 ${result.skippedExisting}，忽略 ${result.skippedIgnored}，失败 ${result.errors.length}`);
+    setMessage(text.syncComplete(result.copied, result.skippedExisting, result.skippedIgnored, result.errors.length));
     await scan(config);
   }
 
@@ -351,6 +361,11 @@ function App() {
       endDate: formatDateOnly(end),
       endTime: "23:59:59",
     });
+  }
+
+  function changeLanguage(nextLanguage: Language) {
+    setLanguage(nextLanguage);
+    setMessage(translations[nextLanguage].readyScan);
   }
 
   function toggleSort(key: SortKey) {
@@ -451,37 +466,44 @@ function App() {
       <header className="command-header">
         <div className="product-mark" aria-hidden="true"><Sparkles size={17} /></div>
         <div className="product-copy">
-          <div className="brand-row"><span>Codex Image Sync</span><span className="runtime-badge">{desktopRuntime ? "Desktop" : "Preview"}</span></div>
-          <h1>图像同步工作台</h1>
+          <div className="brand-row"><span>Codex Image Sync</span><span className="runtime-badge">{desktopRuntime ? text.desktop : text.preview}</span></div>
+          <h1>{text.appTitle}</h1>
         </div>
         <div className="header-status">
-          <span>待同步</span>
+          <span>{text.pending}</span>
           <strong>{summary.pending}</strong>
         </div>
         <div className="hero-actions">
-          <button onClick={() => scan()}><RefreshCw size={16} />重新扫描</button>
+          <label className="language-switcher">
+            <Languages size={15} aria-hidden="true" />
+            <select aria-label={text.language} value={language} onChange={(event) => changeLanguage(event.target.value as Language)}>
+              <option value="zh-CN">{text.simplifiedChinese}</option>
+              <option value="en">{text.english}</option>
+            </select>
+          </label>
+          <button onClick={() => scan()}><RefreshCw size={16} />{text.rescan}</button>
           <button className="primary" onClick={syncSelected} disabled={!selectedPendingCount}>
-            <Copy size={16} />同步所选{selectedPendingCount > 0 && <span className="action-count">{selectedPendingCount}</span>}
+            <Copy size={16} />{text.syncSelected}{selectedPendingCount > 0 && <span className="action-count">{selectedPendingCount}</span>}
           </button>
         </div>
       </header>
 
-      <section className="path-grid" aria-label="同步目录">
-        <PathField label="来源" value={config.sourceDir} onChoose={() => chooseDirectory("source")} onOpen={() => openDirectory(config.sourceDir, "来源")} />
-        <PathField label="目标" value={config.targetDir} onChoose={() => chooseDirectory("target")} onOpen={() => openDirectory(config.targetDir, "目标")} />
+      <section className="path-grid" aria-label={text.syncDirectories}>
+        <PathField label={text.source} value={config.sourceDir} onChoose={() => chooseDirectory("source")} onOpen={() => openDirectory(config.sourceDir, text.source)} text={text} />
+        <PathField label={text.target} value={config.targetDir} onChoose={() => chooseDirectory("target")} onOpen={() => openDirectory(config.targetDir, text.target)} text={text} />
       </section>
 
       <section className="control-panel">
         <div className="control-heading">
-          <div><Settings2 size={15} /><span>筛选与同步策略</span></div>
-          <button className="quiet-button" onClick={() => updateConfig({ startDate: "", endDate: "", sizeEnabled: false, sizeValue: "" })}><X size={14} />重置筛选</button>
+          <div><Settings2 size={15} /><span>{text.filterStrategy}</span></div>
+          <button className="quiet-button" onClick={() => updateConfig({ startDate: "", endDate: "", sizeEnabled: false, sizeValue: "" })}><X size={14} />{text.resetFilters}</button>
         </div>
         <div className="control-content">
           <div className="filter-group time-grid">
-            <span className="group-label">创建时间</span>
+            <span className="group-label">{text.createdTime}</span>
             <DateTimeField
-              label="开始"
-              placeholder="不限"
+              label={text.start}
+              placeholder={text.unlimited}
               date={config.startDate}
               time={config.startTime}
               open={openDatePicker === "start"}
@@ -489,10 +511,12 @@ function App() {
               onClose={() => setOpenDatePicker(null)}
               onChange={(value) => updateConfig({ startDate: value.date, startTime: value.time })}
               onPreset={applyRecentDays}
+              language={language}
+              text={text}
             />
             <DateTimeField
-              label="结束"
-              placeholder="不限"
+              label={text.end}
+              placeholder={text.unlimited}
               date={config.endDate}
               time={config.endTime}
               open={openDatePicker === "end"}
@@ -500,20 +524,22 @@ function App() {
               onClose={() => setOpenDatePicker(null)}
               onChange={(value) => updateConfig({ endDate: value.date, endTime: value.time })}
               onPreset={applyRecentDays}
+              language={language}
+              text={text}
             />
           </div>
           <div className="filter-group size-filter">
-            <span className="group-label">文件体积</span>
-            <label className="toggle"><input type="checkbox" checked={config.sizeEnabled} onChange={(event) => updateConfig({ sizeEnabled: event.target.checked })} /><span>启用</span></label>
-            <select aria-label="文件大小条件" value={config.sizeOperator} onChange={(event) => updateConfig({ sizeOperator: event.target.value as AppConfig["sizeOperator"] })}><option value="greater">大于</option><option value="less">小于</option></select>
-            <input aria-label="文件大小数值" inputMode="decimal" value={config.sizeValue} onChange={(event) => updateConfig({ sizeValue: event.target.value })} placeholder="数值" />
-            <select aria-label="文件大小单位" value={config.sizeUnit} onChange={(event) => updateConfig({ sizeUnit: event.target.value as AppConfig["sizeUnit"] })}><option value="KiB">KiB</option><option value="MiB">MiB</option></select>
+            <span className="group-label">{text.fileSize}</span>
+            <label className="toggle"><input type="checkbox" checked={config.sizeEnabled} onChange={(event) => updateConfig({ sizeEnabled: event.target.checked })} /><span>{text.enabled}</span></label>
+            <select aria-label={text.sizeCondition} value={config.sizeOperator} onChange={(event) => updateConfig({ sizeOperator: event.target.value as AppConfig["sizeOperator"] })}><option value="greater">{text.greater}</option><option value="less">{text.less}</option></select>
+            <input aria-label={text.sizeValue} inputMode="decimal" value={config.sizeValue} onChange={(event) => updateConfig({ sizeValue: event.target.value })} placeholder={text.numericValue} />
+            <select aria-label={text.sizeUnit} value={config.sizeUnit} onChange={(event) => updateConfig({ sizeUnit: event.target.value as AppConfig["sizeUnit"] })}><option value="KiB">KiB</option><option value="MiB">MiB</option></select>
           </div>
           <div className="filter-group switches">
-            <span className="group-label">策略</span>
-            <label className="toggle"><input type="checkbox" checked={config.forceOverwrite} onChange={(event) => updateConfig({ forceOverwrite: event.target.checked })} /><span>强制覆盖</span></label>
-            <label className="toggle"><input type="checkbox" checked={config.showHiddenItems} onChange={(event) => updateConfig({ showHiddenItems: event.target.checked })} /><span>显示已处理</span></label>
-            <button className="ghost" onClick={() => setRulesOpen(true)}><ShieldOff size={15} />忽略规则</button>
+            <span className="group-label">{text.strategy}</span>
+            <label className="toggle"><input type="checkbox" checked={config.forceOverwrite} onChange={(event) => updateConfig({ forceOverwrite: event.target.checked })} /><span>{text.forceOverwrite}</span></label>
+            <label className="toggle"><input type="checkbox" checked={config.showHiddenItems} onChange={(event) => updateConfig({ showHiddenItems: event.target.checked })} /><span>{text.showProcessed}</span></label>
+            <button className="ghost" onClick={() => setRulesOpen(true)}><ShieldOff size={15} />{text.ignoreRules}</button>
           </div>
         </div>
       </section>
@@ -521,23 +547,23 @@ function App() {
       <section className="workspace">
         <div className="table-panel">
           <div className="table-toolbar">
-            <div className="panel-title"><Search size={16} /><span>图片列表</span><span className="result-count">{sortedVisible.length}</span></div>
+            <div className="panel-title"><Search size={16} /><span>{text.imageList}</span><span className="result-count">{sortedVisible.length}</span></div>
             <div className="toolbar-actions">
               <div className="segmented">
-                <button aria-pressed={selectionMode === "single"} className={selectionMode === "single" ? "active" : ""} onClick={() => changeSelectionMode("single")}>单选</button>
-                <button aria-pressed={selectionMode === "multi"} className={selectionMode === "multi" ? "active" : ""} onClick={() => changeSelectionMode("multi")}>多选</button>
+                <button aria-pressed={selectionMode === "single"} className={selectionMode === "single" ? "active" : ""} onClick={() => changeSelectionMode("single")}>{text.single}</button>
+                <button aria-pressed={selectionMode === "multi"} className={selectionMode === "multi" ? "active" : ""} onClick={() => changeSelectionMode("multi")}>{text.multi}</button>
               </div>
-              <button onClick={selectPage}>全选</button>
-              <button onClick={invertPageSelection}>反选</button>
-              <button onClick={clearSelection} disabled={!selected.size}>清空</button>
+              <button onClick={selectPage}>{text.selectAll}</button>
+              <button onClick={invertPageSelection}>{text.invertSelection}</button>
+              <button onClick={clearSelection} disabled={!selected.size}>{text.clearSelection}</button>
               <span className="toolbar-divider" aria-hidden="true" />
-              <button onClick={() => addIgnore("file")} disabled={!selected.size}><ShieldOff size={14} />忽略文件</button>
-              <button onClick={() => addIgnore("session")} disabled={!selected.size}>忽略 Session</button>
+              <button onClick={() => addIgnore("file")} disabled={!selected.size}><ShieldOff size={14} />{text.ignoreFile}</button>
+              <button onClick={() => addIgnore("session")} disabled={!selected.size}>{text.ignoreSession}</button>
             </div>
           </div>
           <div className="table-scroll">
             <table>
-              <thead><tr><th className="check-col"></th><Sortable label="文件" column="relativePath" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label="Session" column="session" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label="大小" column="sizeBytes" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label="时间" column="createdAt" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label="状态" column="status" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /></tr></thead>
+              <thead><tr><th className="check-col"></th><Sortable label={text.file} column="relativePath" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.session} column="session" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.size} column="sizeBytes" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.time} column="createdAt" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.status} column="status" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /></tr></thead>
               <tbody>
                 {pagedItems.length ? pagedItems.map((item) => (
                   <tr key={item.relativePath} className={selected.has(item.relativePath) ? "selected" : ""} onClick={(event) => toggleSelection(item, event)}>
@@ -546,49 +572,49 @@ function App() {
                     <td title={item.session}>{item.session}</td>
                     <td>{formatSize(item.sizeBytes)}</td>
                     <td>{item.createdAt.replace("T", " ").slice(0, 19)}</td>
-                    <td><span className={`status ${item.status}`}>{statusText(item.status)}</span></td>
+                    <td><span className={`status ${item.status}`}>{statusText(item.status, text)}</span></td>
                   </tr>
-                )) : <tr className="empty-row"><td colSpan={6}><ImageIcon size={20} /><span>没有符合当前条件的图片</span></td></tr>}
+                )) : <tr className="empty-row"><td colSpan={6}><ImageIcon size={20} /><span>{text.emptyResults}</span></td></tr>}
               </tbody>
             </table>
           </div>
           <div className="pager">
             <span>{sortedVisible.length ? safePageIndex * pageSize + 1 : 0}-{Math.min((safePageIndex + 1) * pageSize, sortedVisible.length)} / {sortedVisible.length}</span>
             <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
-              <option value={20}>20 / page</option>
-              <option value={50}>50 / page</option>
-              <option value={100}>100 / page</option>
+              <option value={20}>20 / {text.page}</option>
+              <option value={50}>50 / {text.page}</option>
+              <option value={100}>100 / {text.page}</option>
             </select>
-            <button onClick={() => setPageIndex((current) => Math.max(0, current - 1))} disabled={safePageIndex === 0}>上一页</button>
-            <button onClick={() => setPageIndex((current) => Math.min(pageCount - 1, current + 1))} disabled={safePageIndex >= pageCount - 1}>下一页</button>
+            <button onClick={() => setPageIndex((current) => Math.max(0, current - 1))} disabled={safePageIndex === 0}>{text.previous}</button>
+            <button onClick={() => setPageIndex((current) => Math.min(pageCount - 1, current + 1))} disabled={safePageIndex >= pageCount - 1}>{text.next}</button>
           </div>
         </div>
-        <PreviewPanel item={previewItem} />
+        <PreviewPanel item={previewItem} text={text} />
       </section>
 
       <footer className="status-footer">
         <span className="status-message"><span className="status-pulse" aria-hidden="true" />{message}</span>
         <div className="mini-stats">
-          <Stat label="总" value={summary.total} />
-          <Stat label="忽略" value={summary.ignored} />
-          <Stat label="同步" value={summary.synced} />
-          <Stat label="过滤" value={summary.filtered} />
-          <Stat label="待同步" value={summary.pending} accent />
-          <Stat label="显示" value={summary.visible} />
+          <Stat label={text.total} value={summary.total} />
+          <Stat label={text.ignored} value={summary.ignored} />
+          <Stat label={text.synced} value={summary.synced} />
+          <Stat label={text.filtered} value={summary.filtered} />
+          <Stat label={text.pending} value={summary.pending} accent />
+          <Stat label={text.shown} value={summary.visible} />
         </div>
       </footer>
-      {rulesOpen && <RulesModal config={config} onClose={() => setRulesOpen(false)} onSave={updateConfig} />}
+      {rulesOpen && <RulesModal config={config} onClose={() => setRulesOpen(false)} onSave={updateConfig} text={text} />}
     </main>
   );
 }
 
-function PathField({ label, value, onChoose, onOpen }: { label: string; value: string; onChoose: () => void; onOpen: () => void }) {
+function PathField({ label, value, onChoose, onOpen, text }: { label: string; value: string; onChoose: () => void; onOpen: () => void; text: Messages }) {
   return (
     <div className="path-field">
       <span className="path-label">{label}</span>
-      <code title={value}>{winPath(value || "未选择")}</code>
-      <button onClick={onChoose}><FolderOpen size={16} />选择</button>
-      <button className="icon-button" aria-label={`打开${label}目录`} title={`打开${label}目录`} onClick={onOpen} disabled={!value.trim()}><ExternalLink size={15} /></button>
+      <code title={value}>{winPath(value || text.notSelected)}</code>
+      <button onClick={onChoose}><FolderOpen size={16} />{text.choose}</button>
+      <button className="icon-button" aria-label={text.openFolder(label)} title={text.openFolder(label)} onClick={onOpen} disabled={!value.trim()}><ExternalLink size={15} /></button>
     </div>
   );
 }
@@ -603,6 +629,8 @@ function DateTimeField({
   onClose,
   onChange,
   onPreset,
+  language,
+  text,
 }: {
   label: string;
   placeholder: string;
@@ -613,6 +641,8 @@ function DateTimeField({
   onClose: () => void;
   onChange: (value: { date: string; time: string }) => void;
   onPreset: (days: number) => void;
+  language: Language;
+  text: Messages;
 }) {
   const value = composeDateTimeInput(date, time);
   const display = value ? value.replace("T", " ") : "";
@@ -637,13 +667,19 @@ function DateTimeField({
           <div className="datetime-calendar">
             <DayPicker
               mode="single"
+              locale={language === "zh-CN" ? zhCN : enUS}
               selected={selectedDate}
               onSelect={(selectedDay) => {
                 if (selectedDay) onChange({ date: formatDateOnly(selectedDay), time: normalizeTime(time) });
               }}
             />
-            <div className="quick-ranges" aria-label="快捷日期范围">
-              <span>快捷范围</span>
+          </div>
+          <label className="time-input">
+            <span>{text.time}</span>
+            <input type="time" step={1} value={normalizeTime(time)} onChange={(event) => onChange({ date, time: normalizeTime(event.target.value) })} />
+          </label>
+          <div className="datetime-actions">
+            <div className="quick-ranges" aria-label={text.quickRange}>
               {[1, 3, 7, 30].map((days) => (
                 <button
                   key={days}
@@ -653,18 +689,14 @@ function DateTimeField({
                     onClose();
                   }}
                 >
-                  最近 {days} 天
+                  {text.recentDays(days)}
                 </button>
               ))}
             </div>
-          </div>
-          <label className="time-input">
-            <span>Time</span>
-            <input type="time" step={1} value={normalizeTime(time)} onChange={(event) => onChange({ date, time: normalizeTime(event.target.value) })} />
-          </label>
-          <div className="datetime-actions">
-            <button className="ghost" onClick={() => onChange({ date: "", time: "00:00:00" })}>Clear</button>
-            <button onClick={onClose}>Done</button>
+            <div className="datetime-confirm">
+              <button className="ghost" onClick={() => onChange({ date: "", time: "00:00:00" })}>{text.clear}</button>
+              <button onClick={onClose}>{text.done}</button>
+            </div>
           </div>
         </div>
       )}
@@ -680,19 +712,19 @@ function Sortable({ label, column, sortKey, direction, onSort }: { label: string
   return <th><button className="sort-button" onClick={() => onSort(column)}><span>{label}</span><ChevronsUpDown size={13} className={sortKey === column && direction !== "none" ? "active-sort" : ""} /></button></th>;
 }
 
-function PreviewPanel({ item }: { item?: ImageItem }) {
+function PreviewPanel({ item, text }: { item?: ImageItem; text: Messages }) {
   const imageUrl = item ? (desktopRuntime ? convertFileSrc(item.sourcePath) : "") : "";
-  return <aside className="preview-panel"><div className="preview-head"><div><Eye size={16} /><span>预览</span></div>{item && <span className={`status ${item.status}`}>{statusText(item.status)}</span>}</div><div className="preview-box">{item ? (imageUrl ? <img src={imageUrl} alt={item.relativePath} /> : <div className="preview-placeholder"><ImageIcon /><span>浏览器预览模式</span><small>桌面端将显示本地图片</small></div>) : <div className="preview-placeholder"><ImageIcon /><span>选择图片后预览</span></div>}</div>{item && <div className="preview-meta"><p title={item.relativePath}>{item.relativePath}</p><span>{item.session}</span><strong>{formatSize(item.sizeBytes)}</strong></div>}</aside>;
+  return <aside className="preview-panel"><div className="preview-head"><div><Eye size={16} /><span>{text.previewPanel}</span></div>{item && <span className={`status ${item.status}`}>{statusText(item.status, text)}</span>}</div><div className="preview-box">{item ? (imageUrl ? <img src={imageUrl} alt={item.relativePath} /> : <div className="preview-placeholder"><ImageIcon /><span>{text.browserPreview}</span><small>{text.desktopPreviewHint}</small></div>) : <div className="preview-placeholder"><ImageIcon /><span>{text.selectImage}</span></div>}</div>{item && <div className="preview-meta"><p title={item.relativePath}>{item.relativePath}</p><span>{item.session}</span><strong>{formatSize(item.sizeBytes)}</strong></div>}</aside>;
 }
 
-function RulesModal({ config, onClose, onSave }: { config: AppConfig; onClose: () => void; onSave: (patch: Partial<AppConfig>) => Promise<void> }) {
+function RulesModal({ config, onClose, onSave, text }: { config: AppConfig; onClose: () => void; onSave: (patch: Partial<AppConfig>) => Promise<void>; text: Messages }) {
   const [files, setFiles] = useState(config.ignoreRules.files.join("\n"));
   const [sessions, setSessions] = useState(config.ignoreRules.sessions.join("\n"));
   async function save() {
     await onSave({ ignoreRules: { files: files.split("\n").map((item) => item.trim()).filter(Boolean), sessions: sessions.split("\n").map((item) => item.trim()).filter(Boolean) } });
     onClose();
   }
-  return <div className="modal-backdrop"><div className="modal"><h2>忽略规则</h2><label>文件<textarea value={files} onChange={(event) => setFiles(event.target.value)} /></label><label>Session<textarea value={sessions} onChange={(event) => setSessions(event.target.value)} /></label><div className="modal-actions"><button onClick={onClose}>取消</button><button className="primary" onClick={save}>保存</button></div></div></div>;
+  return <div className="modal-backdrop"><div className="modal"><h2>{text.ignoreRules}</h2><label>{text.file}<textarea value={files} onChange={(event) => setFiles(event.target.value)} /></label><label>{text.session}<textarea value={sessions} onChange={(event) => setSessions(event.target.value)} /></label><div className="modal-actions"><button onClick={onClose}>{text.cancel}</button><button className="primary" onClick={save}>{text.save}</button></div></div></div>;
 }
 
 function makeDemoItems(): ImageItem[] {
