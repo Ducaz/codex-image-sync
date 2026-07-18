@@ -529,11 +529,15 @@ function App() {
             />
           </div>
           <div className="filter-group size-filter">
-            <span className="group-label">{text.fileSize}</span>
-            <label className="toggle"><input type="checkbox" checked={config.sizeEnabled} onChange={(event) => updateConfig({ sizeEnabled: event.target.checked })} /><span>{text.enabled}</span></label>
-            <select aria-label={text.sizeCondition} value={config.sizeOperator} onChange={(event) => updateConfig({ sizeOperator: event.target.value as AppConfig["sizeOperator"] })}><option value="greater">{text.greater}</option><option value="less">{text.less}</option></select>
-            <input aria-label={text.sizeValue} inputMode="decimal" value={config.sizeValue} onChange={(event) => updateConfig({ sizeValue: event.target.value })} placeholder={text.numericValue} />
-            <select aria-label={text.sizeUnit} value={config.sizeUnit} onChange={(event) => updateConfig({ sizeUnit: event.target.value as AppConfig["sizeUnit"] })}><option value="KiB">KiB</option><option value="MiB">MiB</option></select>
+            <label className="size-filter-toggle">
+              <input className="size-filter-switch" aria-label={`${text.fileSize}: ${text.enabled}`} type="checkbox" checked={config.sizeEnabled} onChange={(event) => updateConfig({ sizeEnabled: event.target.checked })} />
+              <span className="group-label">{text.fileSize}</span>
+            </label>
+            <div className={`size-filter-control ${config.sizeEnabled ? "active" : ""}`}>
+              <select aria-label={text.sizeCondition} value={config.sizeOperator} onChange={(event) => updateConfig({ sizeOperator: event.target.value as AppConfig["sizeOperator"] })}><option value="greater">{text.greater}</option><option value="less">{text.less}</option></select>
+              <input aria-label={text.sizeValue} inputMode="decimal" value={config.sizeValue} onChange={(event) => updateConfig({ sizeValue: event.target.value })} placeholder={text.numericValue} />
+              <select aria-label={text.sizeUnit} value={config.sizeUnit} onChange={(event) => updateConfig({ sizeUnit: event.target.value as AppConfig["sizeUnit"] })}><option value="KiB">KiB</option><option value="MiB">MiB</option></select>
+            </div>
           </div>
           <div className="filter-group switches">
             <span className="group-label">{text.strategy}</span>
