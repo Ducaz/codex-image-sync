@@ -1,8 +1,10 @@
 use filetime::{set_file_mtime, FileTime};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs,
+    io::{BufReader, Read},
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -120,7 +122,11 @@ fn scan_images(source_dir: String, target_dir: String, ignore_rules: IgnoreRules
     }
     let ignored_sessions: HashSet<String> = ignore_rules.sessions.into_iter().collect();
     let ignored_files: HashSet<String> = ignore_rules.files.into_iter().collect();
-    let target = PathBuf::from(&target_dir);
+    let target_hashes = if target_dir.is_empty() {
+        HashSet::new()
+    } else {
+        image_hashes(Path::new(&target_dir))?
+    };
     let mut items = Vec::new();
 
     for entry in WalkDir::new(&source).into_iter().filter_map(Result::ok) {
@@ -136,8 +142,13 @@ fn scan_images(source_dir: String, target_dir: String, ignore_rules: IgnoreRules
         let session = relative.split('\\').next().unwrap_or("").to_string();
         let metadata = fs::metadata(path).map_err(|error| error.to_string())?;
         let ignored = ignored_files.contains(&relative) || (!session.is_empty() && ignored_sessions.contains(&session));
-        let synced = !target_dir.is_empty() && target.join(&relative).exists();
-        let status = if ignored { "ignored" } else if synced { "synced" } else { "pending" };
+        let status = if ignored {
+            "ignored"
+        } else if target_hashes.contains(&file_hash(path)?) {
+            "synced"
+        } else {
+            "pending"
+        };
 
         items.push(ImageItem {
             source_path: path.to_string_lossy().replace('/', "\\"),
@@ -161,6 +172,7 @@ fn sync_images(
     force_overwrite: bool,
 ) -> Result<SyncResult, String> {
     let target = PathBuf::from(target_dir);
+    let mut target_hashes = image_hashes(&target)?;
     let ignored_sessions: HashSet<String> = ignore_rules.sessions.into_iter().collect();
     let ignored_files: HashSet<String> = ignore_rules.files.into_iter().collect();
     let mut result = SyncResult {
@@ -176,7 +188,24 @@ fn sync_images(
             continue;
         }
         let source = PathBuf::from(&item.source_path);
-        let destination = target.join(&item.relative_path);
+        let source_hash = match file_hash(&source) {
+            Ok(hash) => hash,
+            Err(error) => {
+                result.errors.push(format!("{}: {}", item.relative_path, error));
+                continue;
+            }
+        };
+        if target_hashes.contains(&source_hash) {
+            result.skipped_existing += 1;
+            continue;
+        }
+        let destination = match synced_file_name(&item) {
+            Ok(file_name) => target.join(file_name),
+            Err(error) => {
+                result.errors.push(format!("{}: {}", item.relative_path, error));
+                continue;
+            }
+        };
         if destination.exists() && !force_overwrite {
             result.skipped_existing += 1;
             continue;
@@ -195,6 +224,7 @@ fn sync_images(
                     }
                 }
                 result.copied += 1;
+                target_hashes.insert(source_hash);
             }
             Err(error) => result.errors.push(format!("{}: {}", item.relative_path, error)),
         }
@@ -208,6 +238,45 @@ fn is_image(path: &Path) -> bool {
         .and_then(|extension| extension.to_str())
         .map(|extension| IMAGE_EXTENSIONS.contains(&extension.to_lowercase().as_str()))
         .unwrap_or(false)
+}
+
+fn image_hashes(directory: &Path) -> Result<HashSet<[u8; 32]>, String> {
+    if !directory.exists() {
+        return Ok(HashSet::new());
+    }
+    // ponytail: rehashes every image per scan; cache hashes by path and mtime if directories become large.
+    WalkDir::new(directory)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_file() && is_image(entry.path()))
+        .map(|entry| file_hash(entry.path()))
+        .collect()
+}
+
+fn file_hash(path: &Path) -> Result<[u8; 32], String> {
+    let file = fs::File::open(path).map_err(|error| error.to_string())?;
+    let mut reader = BufReader::new(file);
+    let mut hasher = Sha256::new();
+    let mut buffer = [0; 64 * 1024];
+    loop {
+        let read = reader.read(&mut buffer).map_err(|error| error.to_string())?;
+        if read == 0 {
+            return Ok(hasher.finalize().into());
+        }
+        hasher.update(&buffer[..read]);
+    }
+}
+
+fn synced_file_name(item: &ImageItem) -> Result<String, String> {
+    let file_name = Path::new(&item.source_path)
+        .file_name()
+        .ok_or_else(|| format!("Invalid source path: {}", item.source_path))?
+        .to_string_lossy();
+    Ok(if item.session.is_empty() {
+        file_name.into_owned()
+    } else {
+        format!("{}_{}", item.session, file_name)
+    })
 }
 
 fn system_time_to_iso(time: SystemTime) -> String {
@@ -236,6 +305,41 @@ fn civil_from_days(days_since_epoch: i64) -> (i64, u32, u32) {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = mp + if mp < 10 { 3 } else { -9 };
     (y + if m <= 2 { 1 } else { 0 }, m as u32, d as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hashes_content_and_flattens_session_names() {
+        let directory = std::env::temp_dir().join(format!(
+            "codex-image-sync-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let source = directory.join("source.png");
+        let target = directory.join("target");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(&source, b"same image content").unwrap();
+        fs::write(target.join("already-synced.png"), b"same image content").unwrap();
+
+        assert!(image_hashes(&target).unwrap().contains(&file_hash(&source).unwrap()));
+        assert_eq!(
+            synced_file_name(&ImageItem {
+                source_path: source.to_string_lossy().into_owned(),
+                relative_path: "session-1\\source.png".to_string(),
+                session: "session-1".to_string(),
+                size_bytes: 0,
+                created_at: String::new(),
+                status: String::new(),
+            })
+            .unwrap(),
+            "session-1_source.png"
+        );
+
+        fs::remove_dir_all(directory).unwrap();
+    }
 }
 
 pub fn run() {
