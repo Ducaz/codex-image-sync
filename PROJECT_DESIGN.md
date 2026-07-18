@@ -8,13 +8,13 @@
 - Primary job-to-be-done: scan a source directory, isolate the right images, preview them, and sync the chosen set confidently.
 - Success criteria: the next action is always obvious; dense file data remains easy to scan; source, destination, filters, selection, preview, and sync status are visible without navigation.
 - Required data: paths, sessions, sizes, timestamps, sync status, selection, preview, pagination, summary counts, and operation feedback.
-- Required interactions: directory selection/opening, scan, filtering, sorting, single/multi selection, batch ignore, preview, sync, rule editing, and pagination.
-- Technical constraints: React 19, TypeScript, Tauri 2, existing `lucide-react` icons and `react-day-picker`; no new UI dependency or backend contract change.
+- Required interactions: directory selection/opening, scan, filtering, quick date ranges, sorting, single/multi selection, batch ignore, preview, sync, rule editing, pagination, and language switching.
+- Technical constraints: React 19, TypeScript, Tauri 2, existing `lucide-react` icons and `react-day-picker`; user-facing copy is centralized in `src/i18n.ts`; no new UI dependency or backend contract change.
 
 ## 2. Existing UI Read
 
 - Current vocabulary: deep blue canvas, translucent rounded panels, cyan/blue accents, compact data table.
-- Preserve: dark cool tone, two-pane list/preview workspace, real-time status footer, familiar Chinese terminology, existing icons and controls.
+- Preserve: dark cool tone, two-pane list/preview workspace, real-time status footer, consistent English and Simplified Chinese terminology, existing icons and controls.
 - Reuse: current state, helpers, Tauri calls, table model, date picker, modal, and all product behavior.
 - Evolve: flatten the card stack, make the sync action dominant, group configuration by task, improve table hierarchy, and make status legible at a glance.
 - Remove or avoid: decorative gradient blobs, uniform 22px radii, heavy blur on every surface, large marketing-style hero copy, excessive pills, and equal visual weight for every action.
@@ -81,16 +81,16 @@
 ## 8. Component Styling
 
 - Shell: full-height grid with a compact command header, directory rail, filter strip, main split workspace, and status bar.
-- Header: flat canvas, bottom divider, 12–16px padding; primary sync button receives the strongest fill and selected-count feedback.
+- Header: flat canvas, bottom divider, 12–16px padding; language selector stays compact; primary sync button receives the strongest fill and selected-count feedback.
 - Paths: two compact inset fields with mono truncation, leading folder cue, and paired choose/open actions.
-- Filters: one restrained surface; date and size controls grouped; switches and rule management aligned as secondary tools.
+- Filters: one restrained surface; date and size controls grouped; switches and rule management aligned as secondary tools; changing result-affecting controls triggers a debounced scan.
 - Buttons: 7px radius, fine border, subtle top inset highlight; hover brightens surface, active compresses by 1px, disabled loses contrast; focus-visible always explicit.
 - Inputs: canvas-level background, 7px radius, visible label, cyan focus edge; native checkboxes use accent color.
 - Table: sticky header, 36–40px rows, minimal horizontal separators, tabular metadata, quiet hover, cyan selection rail/check state; no card-per-row treatment.
 - Status badges: compact tinted text with a small dot; color remains semantic.
 - Preview: dark recessed stage with checker texture only inside the media area; metadata anchored below.
 - Empty/loading/error: use existing product message area and preview placeholder; no invented illustrations.
-- Modal/popover: elevated graphite surface, 10–12px radius, strong border and focused shadow; backdrop darkens the workspace.
+- Modal/popover: elevated graphite surface, 10–12px radius, strong border and focused shadow; the date popover keeps a spacious calendar and places 1/3/7/30-day shortcuts on the bottom action row; backdrop darkens the workspace.
 - Icons: existing Lucide set at 14–18px, consistent 1.75–2px stroke; no decorative icons.
 
 ## 9. Layout Principles
@@ -100,7 +100,7 @@
 - Grid: table flexes; preview remains 300–420px and may use the existing configured width.
 - Density: operationally compact, with whitespace between groups rather than around every control.
 - Desktop priority: optimize 1080px+ width and 720px+ height.
-- Narrow layout: below 960px stack preview beneath the table, allow toolbars to wrap, and avoid horizontal page overflow except within the table.
+- Narrow layout: below 960px stack preview beneath the table, allow toolbars to wrap, and avoid horizontal page overflow except within the table; English filter labels may move strategy controls to a second row below 1440px.
 
 ## 10. Depth, Motion, And Interaction
 
@@ -119,6 +119,7 @@
 - Let the data table and preview dominate the screen.
 - Make selection count and readiness clear before sync.
 - Preserve native behavior and keyboard focus.
+- Verify both English and Simplified Chinese after changing layout or copy.
 
 ### Don't
 
@@ -128,20 +129,30 @@
 - Hide operational controls behind menus solely for visual cleanliness.
 - Change backend commands, data shapes, or saved configuration semantics.
 
-## 12. Implementation Mapping
+## 12. Localization
 
-- Change: `src/main.tsx` markup hierarchy and accessible labels where useful; `src/styles.css` visual system and responsive behavior.
+- Supported locales: English (`en`) and Simplified Chinese (`zh-CN`); both are first-class product surfaces.
+- Default: use the saved preference when present, otherwise resolve from the system/browser language; switching language updates the document language and persists locally.
+- Source of truth: all user-facing strings and dynamic operation messages live in `src/i18n.ts`; locale objects keep the same keys and compatible formatter signatures.
+- Consistency: do not mix languages within one locale. Product names, filesystem values, session identifiers, `KiB`/`MiB`, and platform names such as Rust or Tauri may remain language-neutral.
+- Date behavior: month captions, weekdays, accessibility labels, time labels, quick ranges, and confirmation actions must follow the active locale.
+- Layout resilience: English copy is often longer, so controls may move to a second row instead of shrinking, clipping, or overlapping; language changes must not alter workflow or saved scan configuration.
+- Accessibility: localize visible labels, placeholders, titles, and `aria-label` text together; keep native select and keyboard behavior.
+
+## 13. Implementation Mapping
+
+- Change: `src/main.tsx` markup hierarchy and accessible labels where useful; `src/i18n.ts` localized copy and language resolution; `src/styles.css` visual system and responsive behavior.
 - Reuse: all helpers, state, commands, `PathField`, `DateTimeField`, `Sortable`, `PreviewPanel`, `RulesModal`, and Lucide icons.
 - Extend: CSS custom properties for palette, spacing, radii, and interaction states.
 - New components: none unless a tiny presentational extraction reduces repeated markup.
 - Assets: none.
-- Copy: retain current Chinese labels; shorten only where hierarchy improves without changing meaning.
+- Copy: keep English and Simplified Chinese keys aligned; brand names, file identifiers, and binary size units remain language-neutral.
 
-## 13. Evaluation Plan
+## 14. Evaluation Plan
 
 - Run `npm run build`.
 - Launch browser preview and inspect the populated demo state.
-- Capture and compare the main viewport at desktop width; inspect a narrow viewport near 900px.
-- Check focus, hover, selected, disabled, modal, date popover, empty preview, and status colors.
+- Capture and compare the main viewport at 1280px and 1080px in both supported languages.
+- Check focus, hover, selected, disabled, modal, localized date popover, quick ranges, empty preview, language persistence, and status colors.
 - Confirm all existing actions remain wired and the table remains readable.
 - Reject any result that resembles a generic neon dashboard, adds ornamental cards, or makes scan/sync less obvious than before.
