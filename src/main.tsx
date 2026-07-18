@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -215,6 +215,7 @@ function App() {
   const [openDatePicker, setOpenDatePicker] = useState<"start" | "end" | null>(null);
   const [message, setMessage] = useState("准备扫描");
   const [rulesOpen, setRulesOpen] = useState(false);
+  const scanTimer = useRef<number | null>(null);
 
   const { visible, summary } = useMemo(() => filterItems(allItems, config), [allItems, config]);
   const sortedVisible = useMemo(() => sortItems(visible, sortKey, sortDirection), [visible, sortKey, sortDirection]);
@@ -227,6 +228,9 @@ function App() {
 
   useEffect(() => {
     void boot();
+    return () => {
+      if (scanTimer.current !== null) window.clearTimeout(scanTimer.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -261,7 +265,7 @@ function App() {
       const next = { ...config, [kind === "source" ? "sourceDir" : "targetDir"]: winPath(selectedDir) };
       await persist(next);
       setMessage(kind === "source" ? "来源目录已更新。" : "目标目录已更新。");
-      if (kind === "source") await scan(next);
+      await scan(next);
     } catch (error) {
       setMessage(`目录选择失败：${String(error)}`);
     }
@@ -283,6 +287,10 @@ function App() {
   }
 
   async function scan(nextConfig = config) {
+    if (scanTimer.current !== null) {
+      window.clearTimeout(scanTimer.current);
+      scanTimer.current = null;
+    }
     if (!desktopRuntime) {
       setAllItems(makeDemoItems());
       return;
@@ -318,7 +326,19 @@ function App() {
   }
 
   async function updateConfig(patch: Partial<AppConfig>) {
-    await persist({ ...config, ...patch });
+    const next = { ...config, ...patch };
+    await persist(next);
+    if (Object.keys(patch).some((key) => key !== "forceOverwrite" && key !== "previewPaneWidth")) {
+      scheduleScan(next);
+    }
+  }
+
+  function scheduleScan(nextConfig: AppConfig) {
+    if (scanTimer.current !== null) window.clearTimeout(scanTimer.current);
+    scanTimer.current = window.setTimeout(() => {
+      scanTimer.current = null;
+      void scan(nextConfig);
+    }, 350);
   }
 
   function toggleSort(key: SortKey) {
