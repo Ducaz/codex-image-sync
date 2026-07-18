@@ -223,7 +223,7 @@ function App() {
   const pagedItems = sortedVisible.slice(safePageIndex * pageSize, safePageIndex * pageSize + pageSize);
   const selectedItems = sortedVisible.filter((item) => selected.has(item.relativePath));
   const selectedPendingCount = selectedItems.filter((item) => item.status === "pending").length;
-  const previewItem = selectedItems[0] ?? pagedItems[0];
+  const previewItem = sortedVisible.find((item) => item.relativePath === lastSelectedPath) ?? selectedItems[0] ?? pagedItems[0];
 
   useEffect(() => {
     void boot();
