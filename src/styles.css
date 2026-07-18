@@ -538,15 +538,15 @@ input::placeholder { color: #4f5964; }
   scrollbar-width: thin;
 }
 
-table {
+.table-scroll table {
   width: 100%;
   min-width: 820px;
   border-collapse: collapse;
   table-layout: fixed;
 }
 
-th,
-td {
+.table-scroll th,
+.table-scroll td {
   height: 38px;
   padding: 0 10px;
   overflow: hidden;
@@ -556,7 +556,7 @@ td {
   white-space: nowrap;
 }
 
-th {
+.table-scroll th {
   position: sticky;
   z-index: 2;
   top: 0;
@@ -565,11 +565,11 @@ th {
   background: #0e1216;
 }
 
-th:nth-child(2) { width: 39%; }
-th:nth-child(3) { width: 19%; }
-th:nth-child(4) { width: 10%; }
-th:nth-child(5) { width: 18%; }
-th:nth-child(6) { width: 11%; }
+.table-scroll th:nth-child(2) { width: 39%; }
+.table-scroll th:nth-child(3) { width: 19%; }
+.table-scroll th:nth-child(4) { width: 10%; }
+.table-scroll th:nth-child(5) { width: 18%; }
+.table-scroll th:nth-child(6) { width: 11%; }
 
 .sort-button {
   width: 100%;
@@ -589,7 +589,7 @@ th:nth-child(6) { width: 11%; }
 .sort-button svg { opacity: .35; }
 .sort-button .active-sort { color: var(--accent); opacity: 1; }
 
-tbody tr {
+.table-scroll tbody tr {
   position: relative;
   color: #aeb9c5;
   cursor: pointer;
@@ -597,12 +597,12 @@ tbody tr {
   transition: color 120ms ease, background 120ms ease;
 }
 
-tbody tr:hover { color: #dce3ea; background: rgba(255, 255, 255, .025); }
-tbody tr.selected { color: #e8f7fc; background: rgba(76, 201, 240, .075); }
-tbody tr.selected td:first-child { box-shadow: inset 2px 0 var(--accent); }
+.table-scroll tbody tr:hover { color: #dce3ea; background: rgba(255, 255, 255, .025); }
+.table-scroll tbody tr.selected { color: #e8f7fc; background: rgba(76, 201, 240, .075); }
+.table-scroll tbody tr.selected td:first-child { box-shadow: inset 2px 0 var(--accent); }
 
-td:nth-child(4),
-td:nth-child(5) {
+.table-scroll td:nth-child(4),
+.table-scroll td:nth-child(5) {
   color: #85919e;
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: 10.5px;
@@ -623,7 +623,7 @@ td:nth-child(5) {
   background: rgba(255, 255, 255, .02);
 }
 
-tr.selected .check {
+.table-scroll tr.selected .check {
   border-color: var(--accent);
   background: var(--accent);
 }
