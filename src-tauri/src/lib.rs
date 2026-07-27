@@ -5,18 +5,24 @@ use std::{
     collections::HashSet,
     fs,
     io::{BufReader, Read},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 use walkdir::WalkDir;
 
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"];
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct IgnoreRules {
+struct LegacyIgnoreRules {
     sessions: Vec<String>,
     files: Vec<String>,
+}
+
+impl LegacyIgnoreRules {
+    fn is_empty(&self) -> bool {
+        self.sessions.is_empty() && self.files.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,7 +41,12 @@ struct AppConfig {
     size_value: String,
     size_unit: String,
     preview_pane_width: u32,
-    ignore_rules: IgnoreRules,
+    #[serde(
+        default,
+        rename = "ignoreRules",
+        skip_serializing_if = "LegacyIgnoreRules::is_empty"
+    )]
+    legacy_ignore_rules: LegacyIgnoreRules,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -54,7 +65,13 @@ struct ImageItem {
 struct SyncResult {
     copied: usize,
     skipped_existing: usize,
-    skipped_ignored: usize,
+    errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ArchiveResult {
+    archived: usize,
     errors: Vec<String>,
 }
 
@@ -89,7 +106,7 @@ fn default_config() -> AppConfig {
         size_value: String::new(),
         size_unit: "KiB".to_string(),
         preview_pane_width: 340,
-        ignore_rules: IgnoreRules {
+        legacy_ignore_rules: LegacyIgnoreRules {
             sessions: vec![],
             files: vec![],
         },
@@ -122,13 +139,11 @@ fn save_config(config: AppConfig) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn scan_images(source_dir: String, target_dir: String, ignore_rules: IgnoreRules) -> Result<Vec<ImageItem>, String> {
+fn scan_images(source_dir: String, target_dir: String) -> Result<Vec<ImageItem>, String> {
     let source = PathBuf::from(&source_dir);
     if !source.exists() {
         return Ok(vec![]);
     }
-    let ignored_sessions: HashSet<String> = ignore_rules.sessions.into_iter().collect();
-    let ignored_files: HashSet<String> = ignore_rules.files.into_iter().collect();
     let target_hashes = if target_dir.is_empty() {
         HashSet::new()
     } else {
@@ -141,17 +156,19 @@ fn scan_images(source_dir: String, target_dir: String, ignore_rules: IgnoreRules
         if !path.is_file() || !is_image(path) {
             continue;
         }
-        let relative = path
-            .strip_prefix(&source)
-            .map_err(|error| error.to_string())?
-            .to_string_lossy()
-            .replace('/', "\\");
-        let session = relative.split('\\').next().unwrap_or("").to_string();
+        let relative_path = path.strip_prefix(&source).map_err(|error| error.to_string())?;
+        let session = if relative_path.components().count() > 1 {
+            relative_path
+                .components()
+                .next()
+                .map(|component| component.as_os_str().to_string_lossy().into_owned())
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let relative = relative_path.to_string_lossy().replace('/', "\\");
         let metadata = fs::metadata(path).map_err(|error| error.to_string())?;
-        let ignored = ignored_files.contains(&relative) || (!session.is_empty() && ignored_sessions.contains(&session));
-        let status = if ignored {
-            "ignored"
-        } else if target_hashes.contains(&file_hash(path)?) {
+        let status = if target_hashes.contains(&file_hash(path)?) {
             "synced"
         } else {
             "pending"
@@ -175,25 +192,17 @@ fn scan_images(source_dir: String, target_dir: String, ignore_rules: IgnoreRules
 fn sync_images(
     target_dir: String,
     items: Vec<ImageItem>,
-    ignore_rules: IgnoreRules,
     force_overwrite: bool,
 ) -> Result<SyncResult, String> {
     let target = PathBuf::from(target_dir);
     let mut target_hashes = image_hashes(&target)?;
-    let ignored_sessions: HashSet<String> = ignore_rules.sessions.into_iter().collect();
-    let ignored_files: HashSet<String> = ignore_rules.files.into_iter().collect();
     let mut result = SyncResult {
         copied: 0,
         skipped_existing: 0,
-        skipped_ignored: 0,
         errors: vec![],
     };
 
     for item in items {
-        if ignored_files.contains(&item.relative_path) || (!item.session.is_empty() && ignored_sessions.contains(&item.session)) {
-            result.skipped_ignored += 1;
-            continue;
-        }
         let source = PathBuf::from(&item.source_path);
         let source_hash = match file_hash(&source) {
             Ok(hash) => hash,
@@ -238,6 +247,169 @@ fn sync_images(
     }
 
     Ok(result)
+}
+
+fn default_archive_dir() -> Result<PathBuf, String> {
+    dirs::home_dir()
+        .map(|home| home.join(".codex").join(".archived_images"))
+        .ok_or_else(|| "Cannot locate home directory".to_string())
+}
+
+#[tauri::command]
+fn archive_source_items(
+    source_dir: String,
+    relative_paths: Vec<String>,
+    sessions: Vec<String>,
+) -> Result<ArchiveResult, String> {
+    archive_source_items_to(
+        Path::new(&source_dir),
+        &default_archive_dir()?,
+        relative_paths,
+        sessions,
+    )
+}
+
+fn archive_source_items_to(
+    source_dir: &Path,
+    archive_dir: &Path,
+    relative_paths: Vec<String>,
+    sessions: Vec<String>,
+) -> Result<ArchiveResult, String> {
+    let root = fs::canonicalize(source_dir).map_err(|error| error.to_string())?;
+    fs::create_dir_all(archive_dir).map_err(|error| error.to_string())?;
+    let archive_root = fs::canonicalize(archive_dir).map_err(|error| error.to_string())?;
+    if root.starts_with(&archive_root) || archive_root.starts_with(&root) {
+        return Err("Archive directory must be outside the source directory".to_string());
+    }
+
+    let mut result = ArchiveResult {
+        archived: 0,
+        errors: vec![],
+    };
+    let mut candidates = HashSet::new();
+    let mut session_directories = Vec::new();
+
+    for relative_path in relative_paths {
+        let requested = root.join(&relative_path);
+        if fs::symlink_metadata(&requested)
+            .map(|metadata| metadata.file_type().is_symlink())
+            .unwrap_or(false)
+        {
+            result.errors.push(format!("{relative_path}: symbolic links are not archived"));
+            continue;
+        }
+        match fs::canonicalize(requested) {
+            Ok(path) if path.starts_with(&root) && path.is_file() && is_image(&path) => {
+                candidates.insert(path);
+            }
+            Ok(_) => result.errors.push(format!("{relative_path}: invalid source image")),
+            Err(error) => result.errors.push(format!("{relative_path}: {error}")),
+        }
+    }
+
+    for session in sessions {
+        let session_path = Path::new(&session);
+        let mut components = session_path.components();
+        if !matches!(components.next(), Some(Component::Normal(_))) || components.next().is_some() {
+            result.errors.push(format!("{session}: invalid session"));
+            continue;
+        }
+        let directory = match fs::canonicalize(root.join(session_path)) {
+            Ok(path) if path.starts_with(&root) && path.is_dir() => path,
+            Ok(_) => {
+                result.errors.push(format!("{session}: invalid source session"));
+                continue;
+            }
+            Err(error) => {
+                result.errors.push(format!("{session}: {error}"));
+                continue;
+            }
+        };
+        for entry in WalkDir::new(&directory) {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    result.errors.push(format!("{session}: {error}"));
+                    continue;
+                }
+            };
+            if !entry.path().is_file() {
+                continue;
+            }
+            if fs::symlink_metadata(entry.path())
+                .map(|metadata| metadata.file_type().is_symlink())
+                .unwrap_or(true)
+            {
+                result.errors.push(format!("{session}: symbolic links are not archived"));
+                continue;
+            }
+            match fs::canonicalize(entry.path()) {
+                Ok(path) if path.starts_with(&root) => {
+                    candidates.insert(path);
+                }
+                Ok(_) => result.errors.push(format!("{session}: invalid session file")),
+                Err(error) => result.errors.push(format!("{session}: {error}")),
+            }
+        }
+        session_directories.push(directory);
+    }
+
+    for source in candidates {
+        let relative = source.strip_prefix(&root).map_err(|error| error.to_string())?;
+        let destination = archive_root.join(relative);
+        if fs::symlink_metadata(&destination).is_ok() {
+            result
+                .errors
+                .push(format!("{}: archive destination already exists", relative.display()));
+            continue;
+        }
+        if let Some(parent) = destination.parent() {
+            if let Err(error) = fs::create_dir_all(parent) {
+                result.errors.push(format!("{}: {error}", relative.display()));
+                continue;
+            }
+            match fs::canonicalize(parent) {
+                Ok(parent) if parent.starts_with(&archive_root) => {}
+                Ok(_) => {
+                    result.errors.push(format!("{}: invalid archive path", relative.display()));
+                    continue;
+                }
+                Err(error) => {
+                    result.errors.push(format!("{}: {error}", relative.display()));
+                    continue;
+                }
+            }
+        }
+        match move_file(&source, &destination) {
+            Ok(()) => result.archived += 1,
+            Err(error) => result.errors.push(format!("{}: {error}", relative.display())),
+        }
+    }
+
+    for directory in session_directories {
+        for entry in WalkDir::new(directory)
+            .contents_first(true)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().is_dir())
+        {
+            let _ = fs::remove_dir(entry.path());
+        }
+    }
+
+    Ok(result)
+}
+
+fn move_file(source: &Path, destination: &Path) -> Result<(), String> {
+    if fs::rename(source, destination).is_ok() {
+        return Ok(());
+    }
+    fs::copy(source, destination).map_err(|error| error.to_string())?;
+    if let Err(error) = fs::remove_file(source) {
+        let _ = fs::remove_file(destination);
+        return Err(error.to_string());
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -410,6 +582,43 @@ mod tests {
         assert!(outside.exists());
         fs::remove_dir_all(directory).unwrap();
     }
+
+    #[test]
+    fn archives_files_and_sessions_with_relative_structure() {
+        let directory = std::env::temp_dir().join(format!(
+            "codex-image-sync-archive-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let source = directory.join("source");
+        let archive = directory.join(".archived_images");
+        let session_image = source.join("session-1").join("nested").join("image.png");
+        let session_note = source.join("session-1").join("note.txt");
+        let single_image = source.join("single.jpg");
+        let outside = directory.join("outside.png");
+        fs::create_dir_all(session_image.parent().unwrap()).unwrap();
+        fs::write(&session_image, b"image").unwrap();
+        fs::write(&session_note, b"note").unwrap();
+        fs::write(&single_image, b"single").unwrap();
+        fs::write(&outside, b"outside").unwrap();
+
+        let result = archive_source_items_to(
+            &source,
+            &archive,
+            vec!["single.jpg".to_string(), "../outside.png".to_string()],
+            vec!["session-1".to_string()],
+        )
+        .unwrap();
+
+        assert_eq!(result.archived, 3);
+        assert_eq!(result.errors.len(), 1);
+        assert!(archive.join("single.jpg").exists());
+        assert!(archive.join("session-1").join("nested").join("image.png").exists());
+        assert!(archive.join("session-1").join("note.txt").exists());
+        assert!(!source.join("session-1").exists());
+        assert!(outside.exists());
+        fs::remove_dir_all(directory).unwrap();
+    }
 }
 
 pub fn run() {
@@ -417,7 +626,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![load_config, save_config, scan_images, sync_images, delete_source_images])
+        .invoke_handler(tauri::generate_handler![
+            load_config,
+            save_config,
+            scan_images,
+            sync_images,
+            archive_source_items,
+            delete_source_images
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
