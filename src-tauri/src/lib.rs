@@ -58,6 +58,13 @@ struct SyncResult {
     errors: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeleteResult {
+    deleted: usize,
+    errors: Vec<String>,
+}
+
 fn default_source_dir() -> String {
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("C:\\"))
@@ -233,6 +240,35 @@ fn sync_images(
     Ok(result)
 }
 
+#[tauri::command]
+fn delete_source_images(source_dir: String, relative_paths: Vec<String>) -> Result<DeleteResult, String> {
+    let root = fs::canonicalize(source_dir).map_err(|error| error.to_string())?;
+    let mut result = DeleteResult {
+        deleted: 0,
+        errors: vec![],
+    };
+
+    for relative_path in relative_paths {
+        let path = match fs::canonicalize(root.join(&relative_path)) {
+            Ok(path) => path,
+            Err(error) => {
+                result.errors.push(format!("{relative_path}: {error}"));
+                continue;
+            }
+        };
+        if !path.starts_with(&root) || !path.is_file() || !is_image(&path) {
+            result.errors.push(format!("{relative_path}: invalid source image"));
+            continue;
+        }
+        match fs::remove_file(path) {
+            Ok(()) => result.deleted += 1,
+            Err(error) => result.errors.push(format!("{relative_path}: {error}")),
+        }
+    }
+
+    Ok(result)
+}
+
 fn is_image(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
@@ -340,6 +376,40 @@ mod tests {
 
         fs::remove_dir_all(directory).unwrap();
     }
+
+    #[test]
+    fn deletes_only_images_inside_source_directory() {
+        let directory = std::env::temp_dir().join(format!(
+            "codex-image-sync-delete-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let source = directory.join("source");
+        let image = source.join("nested").join("image.png");
+        let text = source.join("note.txt");
+        let outside = directory.join("outside.png");
+        fs::create_dir_all(image.parent().unwrap()).unwrap();
+        fs::write(&image, b"image").unwrap();
+        fs::write(&text, b"text").unwrap();
+        fs::write(&outside, b"outside").unwrap();
+
+        let result = delete_source_images(
+            source.to_string_lossy().into_owned(),
+            vec![
+                "nested/image.png".to_string(),
+                "note.txt".to_string(),
+                "../outside.png".to_string(),
+            ],
+        )
+        .unwrap();
+
+        assert_eq!(result.deleted, 1);
+        assert_eq!(result.errors.len(), 2);
+        assert!(!image.exists());
+        assert!(text.exists());
+        assert!(outside.exists());
+        fs::remove_dir_all(directory).unwrap();
+    }
 }
 
 pub fn run() {
@@ -347,7 +417,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![load_config, save_config, scan_images, sync_images])
+        .invoke_handler(tauri::generate_handler![load_config, save_config, scan_images, sync_images, delete_source_images])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
