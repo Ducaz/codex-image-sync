@@ -7,6 +7,7 @@ import { DayPicker } from "react-day-picker";
 import { enUS, zhCN } from "react-day-picker/locale";
 import "react-day-picker/style.css";
 import {
+  Archive,
   Check,
   ChevronsUpDown,
   Copy,
@@ -18,7 +19,6 @@ import {
   RefreshCw,
   Search,
   Settings2,
-  ShieldOff,
   Sparkles,
   Trash2,
   X,
@@ -28,7 +28,7 @@ import "./styles.css";
 
 type SortKey = "relativePath" | "session" | "sizeBytes" | "createdAt" | "status";
 type SortDirection = "asc" | "desc" | "none";
-type ItemStatus = "pending" | "synced" | "ignored";
+type ItemStatus = "pending" | "synced";
 type SelectionMode = "single" | "multi";
 
 interface ImageItem {
@@ -40,7 +40,7 @@ interface ImageItem {
   status: ItemStatus;
 }
 
-interface IgnoreRules {
+interface LegacyIgnoreRules {
   sessions: string[];
   files: string[];
 }
@@ -59,12 +59,11 @@ interface AppConfig {
   sizeValue: string;
   sizeUnit: "KiB" | "MiB";
   previewPaneWidth: number;
-  ignoreRules: IgnoreRules;
+  ignoreRules?: LegacyIgnoreRules;
 }
 
 interface ScanSummary {
   total: number;
-  ignored: number;
   synced: number;
   filtered: number;
   pending: number;
@@ -85,7 +84,6 @@ const defaultConfig: AppConfig = {
   sizeValue: "",
   sizeUnit: "KiB",
   previewPaneWidth: 340,
-  ignoreRules: { sessions: [], files: [] },
 };
 
 const desktopRuntime = isTauri();
@@ -138,26 +136,23 @@ function getThresholdBytes(config: AppConfig): number | null {
 }
 
 function statusText(status: ItemStatus, text: Messages): string {
-  if (status === "ignored") return text.statusIgnored;
   if (status === "synced") return text.statusSynced;
   return text.statusPending;
 }
 
 function statusRank(status: ItemStatus): number {
-  return status === "pending" ? 0 : status === "synced" ? 1 : 2;
+  return status === "pending" ? 0 : 1;
 }
 
 function filterItems(items: ImageItem[], config: AppConfig): { visible: ImageItem[]; summary: ScanSummary } {
   const threshold = getThresholdBytes(config);
   const start = composeDateTime(config.startDate, config.startTime);
   const end = composeDateTime(config.endDate, config.endTime);
-  let ignored = 0;
   let synced = 0;
   let filtered = 0;
   const visible: ImageItem[] = [];
 
   for (const item of items) {
-    if (item.status === "ignored") ignored += 1;
     if (item.status === "synced") synced += 1;
     if (!config.showHiddenItems && item.status !== "pending") continue;
 
@@ -179,7 +174,6 @@ function filterItems(items: ImageItem[], config: AppConfig): { visible: ImageIte
     visible,
     summary: {
       total: items.length,
-      ignored,
       synced,
       filtered,
       pending: visible.filter((item) => item.status === "pending").length,
@@ -220,7 +214,6 @@ function App() {
   const [pageSize, setPageSize] = useState(20);
   const [openDatePicker, setOpenDatePicker] = useState<"start" | "end" | null>(null);
   const [message, setMessage] = useState(text.readyScan);
-  const [rulesOpen, setRulesOpen] = useState(false);
   const scanTimer = useRef<number | null>(null);
 
   const { visible, summary } = useMemo(() => filterItems(allItems, config), [allItems, config]);
@@ -256,8 +249,25 @@ function App() {
       return;
     }
     const loaded = await call<AppConfig>("load_config");
-    setConfig(loaded);
-    await scan(loaded);
+    const legacyRules = loaded.ignoreRules;
+    const cleanConfig = { ...loaded, ignoreRules: undefined };
+    setConfig(cleanConfig);
+    let migrationMessage = "";
+    if (legacyRules && (legacyRules.files.length || legacyRules.sessions.length)) {
+      try {
+        const result = await call<{ archived: number; errors: string[] }>("archive_source_items", {
+          sourceDir: loaded.sourceDir,
+          relativePaths: legacyRules.files,
+          sessions: legacyRules.sessions,
+        });
+        migrationMessage = text.legacyArchiveComplete(result.archived, result.errors.length);
+      } catch (error) {
+        migrationMessage = text.archiveFailed(String(error));
+      }
+      await call("save_config", { config: cleanConfig });
+    }
+    await scan(cleanConfig);
+    if (migrationMessage) setMessage(migrationMessage);
   }
 
   async function persist(next: AppConfig) {
@@ -310,7 +320,6 @@ function App() {
     const items = await call<ImageItem[]>("scan_images", {
       sourceDir: nextConfig.sourceDir,
       targetDir: nextConfig.targetDir,
-      ignoreRules: nextConfig.ignoreRules,
     });
     setAllItems(items);
     setSelected(new Set());
@@ -328,11 +337,11 @@ function App() {
       setMessage(text.chooseTarget);
       return;
     }
-    const result = await call<{ copied: number; skippedExisting: number; skippedIgnored: number; errors: string[] }>(
+    const result = await call<{ copied: number; skippedExisting: number; errors: string[] }>(
       "sync_images",
-      { targetDir: config.targetDir, items, ignoreRules: config.ignoreRules, forceOverwrite: config.forceOverwrite },
+      { targetDir: config.targetDir, items, forceOverwrite: config.forceOverwrite },
     );
-    setMessage(text.syncComplete(result.copied, result.skippedExisting, result.skippedIgnored, result.errors.length));
+    setMessage(text.syncComplete(result.copied, result.skippedExisting, result.errors.length));
     await scan(config);
   }
 
@@ -378,16 +387,23 @@ function App() {
     setSortDirection(sortDirection === "asc" ? "desc" : sortDirection === "desc" ? "none" : "asc");
   }
 
-  async function addIgnore(type: "file" | "session") {
-    const files = new Set(config.ignoreRules.files);
-    const sessions = new Set(config.ignoreRules.sessions);
-    selectedItems.forEach((item) => {
-      if (type === "file") files.add(item.relativePath);
-      else if (item.session) sessions.add(item.session);
-    });
-    await updateConfig({ ignoreRules: { files: [...files], sessions: [...sessions] } });
-    setSelected(new Set());
-    setLastSelectedPath(null);
+  async function archiveSelected(type: "file" | "session") {
+    if (!selectedItems.length) return;
+    if (!desktopRuntime) {
+      setMessage(text.browserCannotArchive);
+      return;
+    }
+    try {
+      const result = await call<{ archived: number; errors: string[] }>("archive_source_items", {
+        sourceDir: config.sourceDir,
+        relativePaths: type === "file" ? selectedItems.map((item) => item.relativePath) : [],
+        sessions: type === "session" ? [...new Set(selectedItems.map((item) => item.session).filter(Boolean))] : [],
+      });
+      await scan(config);
+      setMessage(text.archiveComplete(result.archived, result.errors.length));
+    } catch (error) {
+      setMessage(text.archiveFailed(String(error)));
+    }
   }
 
   async function deleteSelectedOriginals() {
@@ -563,7 +579,6 @@ function App() {
             <span className="group-label">{text.strategy}</span>
             <label className="toggle"><input type="checkbox" checked={config.forceOverwrite} onChange={(event) => updateConfig({ forceOverwrite: event.target.checked })} /><span>{text.forceOverwrite}</span></label>
             <label className="toggle"><input type="checkbox" checked={config.showHiddenItems} onChange={(event) => updateConfig({ showHiddenItems: event.target.checked })} /><span>{text.showProcessed}</span></label>
-            <button className="ghost" onClick={() => setRulesOpen(true)}><ShieldOff size={15} />{text.ignoreRules}</button>
           </div>
         </div>
       </section>
@@ -581,8 +596,8 @@ function App() {
               <button onClick={invertPageSelection}>{text.invertSelection}</button>
               <button onClick={clearSelection} disabled={!selected.size}>{text.clearSelection}</button>
               <span className="toolbar-divider" aria-hidden="true" />
-              <button onClick={() => addIgnore("file")} disabled={!selected.size}><ShieldOff size={14} />{text.ignoreFile}</button>
-              <button onClick={() => addIgnore("session")} disabled={!selected.size}>{text.ignoreSession}</button>
+              <button onClick={() => archiveSelected("file")} disabled={!selected.size}><Archive size={14} />{text.archiveFile}</button>
+              <button onClick={() => archiveSelected("session")} disabled={!selectedItems.some((item) => item.session)}>{text.archiveSession}</button>
               <span className="toolbar-divider" aria-hidden="true" />
               <button className="danger-action" onClick={deleteSelectedOriginals} disabled={!selected.size}><Trash2 size={14} />{text.deleteOriginal}</button>
             </div>
@@ -622,14 +637,12 @@ function App() {
         <span className="status-message"><span className="status-pulse" aria-hidden="true" />{message}</span>
         <div className="mini-stats">
           <Stat label={text.total} value={summary.total} />
-          <Stat label={text.ignored} value={summary.ignored} />
           <Stat label={text.synced} value={summary.synced} />
           <Stat label={text.filtered} value={summary.filtered} />
           <Stat label={text.pending} value={summary.pending} accent />
           <Stat label={text.shown} value={summary.visible} />
         </div>
       </footer>
-      {rulesOpen && <RulesModal config={config} onClose={() => setRulesOpen(false)} onSave={updateConfig} text={text} />}
     </main>
   );
 }
@@ -743,18 +756,8 @@ function PreviewPanel({ item, text }: { item?: ImageItem; text: Messages }) {
   return <aside className="preview-panel"><div className="preview-head"><div><Eye size={16} /><span>{text.previewPanel}</span></div>{item && <span className={`status ${item.status}`}>{statusText(item.status, text)}</span>}</div><div className="preview-box">{item ? (imageUrl ? <img src={imageUrl} alt={item.relativePath} /> : <div className="preview-placeholder"><ImageIcon /><span>{text.browserPreview}</span><small>{text.desktopPreviewHint}</small></div>) : <div className="preview-placeholder"><ImageIcon /><span>{text.selectImage}</span></div>}</div>{item && <div className="preview-meta"><p title={item.relativePath}>{item.relativePath}</p><span>{item.session}</span><strong>{formatSize(item.sizeBytes)}</strong></div>}</aside>;
 }
 
-function RulesModal({ config, onClose, onSave, text }: { config: AppConfig; onClose: () => void; onSave: (patch: Partial<AppConfig>) => Promise<void>; text: Messages }) {
-  const [files, setFiles] = useState(config.ignoreRules.files.join("\n"));
-  const [sessions, setSessions] = useState(config.ignoreRules.sessions.join("\n"));
-  async function save() {
-    await onSave({ ignoreRules: { files: files.split("\n").map((item) => item.trim()).filter(Boolean), sessions: sessions.split("\n").map((item) => item.trim()).filter(Boolean) } });
-    onClose();
-  }
-  return <div className="modal-backdrop"><div className="modal"><h2>{text.ignoreRules}</h2><label>{text.file}<textarea value={files} onChange={(event) => setFiles(event.target.value)} /></label><label>{text.session}<textarea value={sessions} onChange={(event) => setSessions(event.target.value)} /></label><div className="modal-actions"><button onClick={onClose}>{text.cancel}</button><button className="primary" onClick={save}>{text.save}</button></div></div></div>;
-}
-
 function makeDemoItems(): ImageItem[] {
-  return Array.from({ length: 18 }, (_, index) => ({ sourcePath: "", relativePath: `demo-session-${Math.floor(index / 6) + 1}\\sample-image-${String(index + 1).padStart(2, "0")}.png`, session: `demo-session-${Math.floor(index / 6) + 1}`, sizeBytes: 140_000 + index * 43_000, createdAt: new Date(Date.now() - index * 3600_000).toISOString(), status: index % 7 === 0 ? "ignored" : index % 5 === 0 ? "synced" : "pending" }));
+  return Array.from({ length: 18 }, (_, index) => ({ sourcePath: "", relativePath: `demo-session-${Math.floor(index / 6) + 1}\\sample-image-${String(index + 1).padStart(2, "0")}.png`, session: `demo-session-${Math.floor(index / 6) + 1}`, sizeBytes: 140_000 + index * 43_000, createdAt: new Date(Date.now() - index * 3600_000).toISOString(), status: index % 5 === 0 ? "synced" : "pending" }));
 }
 
 createRoot(document.getElementById("app")!).render(<React.StrictMode><App /></React.StrictMode>);

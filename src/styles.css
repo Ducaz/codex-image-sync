@@ -38,8 +38,7 @@ body {
 
 button,
 input,
-select,
-textarea { font: inherit; }
+select { font: inherit; }
 
 button {
   display: inline-flex;
@@ -67,8 +66,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
 
 button:focus-visible,
 input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+select:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
   box-shadow: 0 0 0 3px rgba(76, 201, 240, .14);
@@ -204,7 +202,6 @@ p { margin: 0; }
 
 .hero-actions,
 .toolbar-actions,
-.modal-actions,
 .datetime-actions {
   display: flex;
   align-items: center;
@@ -360,8 +357,7 @@ button.quiet-button {
 }
 
 input,
-select,
-textarea {
+select {
   min-height: 34px;
   color: var(--text-secondary);
   border: 1px solid var(--border);
@@ -372,7 +368,6 @@ textarea {
 
 input { padding: 0 9px; }
 select { padding: 0 28px 0 9px; }
-textarea { padding: 10px; }
 input::placeholder { color: #4f5964; }
 
 .datetime-display {
@@ -775,7 +770,6 @@ input::placeholder { color: #4f5964; }
 
 .status.pending { color: var(--accent); }
 .status.synced { color: var(--success); }
-.status.ignored { color: var(--danger); }
 
 .empty-row { cursor: default; }
 .empty-row td {
@@ -922,44 +916,6 @@ input::placeholder { color: #4f5964; }
 
 .stat strong { color: #9aa6b3; font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 580; }
 .stat.accent strong { color: var(--accent); }
-
-.modal-backdrop {
-  position: fixed;
-  z-index: 100;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(2, 4, 6, .78);
-  backdrop-filter: blur(5px);
-}
-
-.modal {
-  width: min(640px, 100%);
-  padding: 18px;
-  border: 1px solid var(--border-strong);
-  border-radius: 11px;
-  background: #12161b;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, .54), inset 0 1px rgba(255, 255, 255, .04);
-}
-
-.modal h2 {
-  margin: 0 0 16px;
-  color: var(--text);
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.modal label {
-  display: grid;
-  gap: 7px;
-  margin-bottom: 13px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.modal textarea { min-height: 116px; resize: vertical; }
-.modal-actions { justify-content: flex-end; }
 
 @media (max-width: 1440px) {
   html[lang="en"] .control-content { grid-template-columns: minmax(420px, 1.2fr) minmax(310px, .9fr); }
