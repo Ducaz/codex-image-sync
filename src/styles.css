@@ -103,6 +103,14 @@ button.primary:disabled {
 
 button.ghost { background: transparent; }
 
+button.danger-action { color: var(--danger); }
+
+button.danger-action:hover:not(:disabled) {
+  color: #ff9da7;
+  border-color: rgba(242, 118, 131, .35);
+  background: rgba(242, 118, 131, .08);
+}
+
 .app-shell {
   display: grid;
   grid-template-rows: auto auto auto minmax(300px, 1fr) auto;

@@ -40,6 +40,7 @@ const zh = {
   clearSelection: "清空",
   ignoreFile: "忽略文件",
   ignoreSession: "忽略会话",
+  deleteOriginal: "删除原图",
   file: "文件",
   session: "会话",
   size: "大小",
@@ -77,6 +78,7 @@ const zh = {
   directoryUpdated: (label: string) => `${label}目录已更新。`,
   directorySelectionFailed: (error: string) => `目录选择失败：${error}`,
   browserCannotOpen: "浏览器预览模式无法打开本地路径。",
+  browserCannotDelete: "浏览器预览模式无法删除本地图片。",
   directoryOpened: (label: string) => `${label}目录已打开。`,
   directoryOpenFailed: (label: string, error: string) => `${label}目录打开失败：${error}`,
   scanning: "扫描中...",
@@ -85,6 +87,9 @@ const zh = {
   chooseTarget: "请先选择目标目录。",
   syncComplete: (copied: number, existing: number, ignored: number, failed: number) =>
     `复制 ${copied}，已存在 ${existing}，忽略 ${ignored}，失败 ${failed}`,
+  deleteOriginalConfirm: (count: number) => `确定永久删除选中的 ${count} 张原图吗？此操作无法撤销。`,
+  deleteOriginalComplete: (deleted: number, failed: number) => `已删除 ${deleted} 张原图，失败 ${failed} 张。`,
+  deleteOriginalFailed: (error: string) => `删除原图失败：${error}`,
 };
 
 const en = {
@@ -126,6 +131,7 @@ const en = {
   clearSelection: "Clear",
   ignoreFile: "Ignore file",
   ignoreSession: "Ignore session",
+  deleteOriginal: "Delete source",
   file: "File",
   session: "Session",
   size: "Size",
@@ -163,6 +169,7 @@ const en = {
   directoryUpdated: (label: string) => `${label} directory updated.`,
   directorySelectionFailed: (error: string) => `Could not select directory: ${error}`,
   browserCannotOpen: "Browser preview cannot open local paths.",
+  browserCannotDelete: "Browser preview cannot delete local images.",
   directoryOpened: (label: string) => `${label} directory opened.`,
   directoryOpenFailed: (label: string, error: string) => `Could not open ${label.toLowerCase()} directory: ${error}`,
   scanning: "Scanning...",
@@ -171,6 +178,9 @@ const en = {
   chooseTarget: "Choose a target directory first.",
   syncComplete: (copied: number, existing: number, ignored: number, failed: number) =>
     `Copied ${copied}, existing ${existing}, ignored ${ignored}, failed ${failed}`,
+  deleteOriginalConfirm: (count: number) => `Permanently delete ${count} selected source image${count === 1 ? "" : "s"}? This cannot be undone.`,
+  deleteOriginalComplete: (deleted: number, failed: number) => `Deleted ${deleted} source image${deleted === 1 ? "" : "s"}; ${failed} failed.`,
+  deleteOriginalFailed: (error: string) => `Could not delete source images: ${error}`,
 } satisfies Record<keyof typeof zh, unknown>;
 
 export const translations = { "zh-CN": zh, en };

@@ -20,6 +20,7 @@ import {
   Settings2,
   ShieldOff,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { getInitialLanguage, languageStorageKey, translations, type Language, type Messages } from "./i18n";
@@ -389,6 +390,25 @@ function App() {
     setLastSelectedPath(null);
   }
 
+  async function deleteSelectedOriginals() {
+    if (!selectedItems.length) return;
+    if (!desktopRuntime) {
+      setMessage(text.browserCannotDelete);
+      return;
+    }
+    if (!window.confirm(text.deleteOriginalConfirm(selectedItems.length))) return;
+    try {
+      const result = await call<{ deleted: number; errors: string[] }>("delete_source_images", {
+        sourceDir: config.sourceDir,
+        relativePaths: selectedItems.map((item) => item.relativePath),
+      });
+      await scan(config);
+      setMessage(text.deleteOriginalComplete(result.deleted, result.errors.length));
+    } catch (error) {
+      setMessage(text.deleteOriginalFailed(String(error)));
+    }
+  }
+
   function selectPage() {
     setSelectionMode("multi");
     setSelected(new Set(pagedItems.map((item) => item.relativePath)));
@@ -563,6 +583,8 @@ function App() {
               <span className="toolbar-divider" aria-hidden="true" />
               <button onClick={() => addIgnore("file")} disabled={!selected.size}><ShieldOff size={14} />{text.ignoreFile}</button>
               <button onClick={() => addIgnore("session")} disabled={!selected.size}>{text.ignoreSession}</button>
+              <span className="toolbar-divider" aria-hidden="true" />
+              <button className="danger-action" onClick={deleteSelectedOriginals} disabled={!selected.size}><Trash2 size={14} />{text.deleteOriginal}</button>
             </div>
           </div>
           <div className="table-scroll">

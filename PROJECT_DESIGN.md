@@ -8,7 +8,7 @@
 - Primary job-to-be-done: scan a source directory, isolate the right images, preview them, and sync the chosen set confidently.
 - Success criteria: the next action is always obvious; dense file data remains easy to scan; source, destination, filters, selection, preview, and sync status are visible without navigation.
 - Required data: paths, sessions, sizes, timestamps, sync status, selection, preview, pagination, summary counts, and operation feedback.
-- Required interactions: directory selection/opening, scan, filtering, quick date ranges, sorting, single/multi selection, batch ignore, preview, sync, rule editing, pagination, and language switching.
+- Required interactions: directory selection/opening, scan, filtering, quick date ranges, sorting, single/multi selection, batch ignore, confirmed source deletion, preview, sync, rule editing, pagination, and language switching.
 - Technical constraints: React 19, TypeScript, Tauri 2, existing `lucide-react` icons and `react-day-picker`; user-facing copy is centralized in `src/i18n.ts`; no new UI dependency or backend contract change.
 
 ## 2. Existing UI Read
@@ -119,6 +119,7 @@
 - Let the data table and preview dominate the screen.
 - Make selection count and readiness clear before sync.
 - Preserve native behavior and keyboard focus.
+- Keep irreversible source deletion visually distinct and require confirmation.
 - Verify both English and Simplified Chinese after changing layout or copy.
 
 ### Don't
