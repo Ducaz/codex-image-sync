@@ -8,14 +8,14 @@
 - Primary job-to-be-done: scan a source directory, isolate the right images, preview them, and sync the chosen set confidently.
 - Success criteria: the next action is always obvious; dense file data remains easy to scan; source, destination, filters, selection, preview, and sync status are visible without navigation.
 - Required data: paths, sessions, sizes, timestamps, sync status, selection, preview, pagination, summary counts, and operation feedback.
-- Required interactions: directory selection/opening, scan, filtering, quick date ranges, sorting, single/multi selection, batch ignore, confirmed source deletion, preview, sync, rule editing, pagination, and language switching.
-- Technical constraints: React 19, TypeScript, Tauri 2, existing `lucide-react` icons and `react-day-picker`; user-facing copy is centralized in `src/i18n.ts`; no new UI dependency or backend contract change.
+- Required interactions: directory selection/opening, scan, filtering, quick date ranges, sorting, single/multi selection, file/session archiving, confirmed source deletion, preview, sync, pagination, and language switching.
+- Technical constraints: React 19, TypeScript, Tauri 2, existing `lucide-react` icons and `react-day-picker`; user-facing copy is centralized in `src/i18n.ts`; archive commands preserve relative paths and validate source boundaries.
 
 ## 2. Existing UI Read
 
 - Current vocabulary: deep blue canvas, translucent rounded panels, cyan/blue accents, compact data table.
 - Preserve: dark cool tone, two-pane list/preview workspace, real-time status footer, consistent English and Simplified Chinese terminology, existing icons and controls.
-- Reuse: current state, helpers, Tauri calls, table model, date picker, modal, and all product behavior.
+- Reuse: current state, helpers, Tauri calls, table model, date picker, and all remaining product behavior.
 - Evolve: flatten the card stack, make the sync action dominant, group configuration by task, improve table hierarchy, and make status legible at a glance.
 - Remove or avoid: decorative gradient blobs, uniform 22px radii, heavy blur on every surface, large marketing-style hero copy, excessive pills, and equal visual weight for every action.
 - Accessibility: retain native form controls and disabled states; add strong `:focus-visible` rings, sufficient contrast, and 34–40px control targets.
@@ -65,7 +65,7 @@
 - Accent/CTA: `#4cc9f0`; stronger action gradient may shift subtly to `#3b82f6`.
 - Divider: `rgba(255,255,255,.07)`; strong border: `rgba(255,255,255,.12)`.
 - Focus: `0 0 0 3px rgba(76,201,240,.18)` plus a solid cyan edge.
-- Success: `#57d19a`; warning: `#f0b35a`; error/ignored: `#f27683`.
+- Success: `#57d19a`; warning: `#f0b35a`; error/destructive: `#f27683`.
 - Constraint: color communicates action or state only; no ambient gradient blobs.
 
 ## 7. Typography Rules
@@ -83,14 +83,14 @@
 - Shell: full-height grid with a compact command header, directory rail, filter strip, main split workspace, and status bar.
 - Header: flat canvas, bottom divider, 12–16px padding; language selector stays compact; primary sync button receives the strongest fill and selected-count feedback.
 - Paths: two compact inset fields with mono truncation, leading folder cue, and paired choose/open actions.
-- Filters: one restrained surface; date and size controls grouped; switches and rule management aligned as secondary tools; changing result-affecting controls triggers a debounced scan.
+- Filters: one restrained surface; date and size controls grouped; switches aligned as secondary tools; changing result-affecting controls triggers a debounced scan.
 - Buttons: 7px radius, fine border, subtle top inset highlight; hover brightens surface, active compresses by 1px, disabled loses contrast; focus-visible always explicit.
 - Inputs: canvas-level background, 7px radius, visible label, cyan focus edge; native checkboxes use accent color.
 - Table: sticky header, 36–40px rows, minimal horizontal separators, tabular metadata, quiet hover, cyan selection rail/check state; no card-per-row treatment.
 - Status badges: compact tinted text with a small dot; color remains semantic.
 - Preview: dark recessed stage with checker texture only inside the media area; metadata anchored below.
 - Empty/loading/error: use existing product message area and preview placeholder; no invented illustrations.
-- Modal/popover: elevated graphite surface, 10–12px radius, strong border and focused shadow; the date popover keeps a spacious calendar and places 1/3/7/30-day shortcuts on the bottom action row; backdrop darkens the workspace.
+- Popover: elevated graphite surface, 10–12px radius, strong border and focused shadow; the date popover keeps a spacious calendar and places 1/3/7/30-day shortcuts on the bottom action row.
 - Icons: existing Lucide set at 14–18px, consistent 1.75–2px stroke; no decorative icons.
 
 ## 9. Layout Principles
@@ -119,6 +119,7 @@
 - Let the data table and preview dominate the screen.
 - Make selection count and readiness clear before sync.
 - Preserve native behavior and keyboard focus.
+- Keep archiving reversible through the preserved `.codex/.archived_images` structure.
 - Keep irreversible source deletion visually distinct and require confirmation.
 - Verify both English and Simplified Chinese after changing layout or copy.
 
@@ -128,7 +129,7 @@
 - Copy Linear violet or Raycast red identity.
 - Use blur, glow, gradients, pills, or shadows as decoration.
 - Hide operational controls behind menus solely for visual cleanliness.
-- Change backend commands, data shapes, or saved configuration semantics.
+- Bypass source-boundary validation for archive or delete operations.
 
 ## 12. Localization
 
@@ -143,7 +144,7 @@
 ## 13. Implementation Mapping
 
 - Change: `src/main.tsx` markup hierarchy and accessible labels where useful; `src/i18n.ts` localized copy and language resolution; `src/styles.css` visual system and responsive behavior.
-- Reuse: all helpers, state, commands, `PathField`, `DateTimeField`, `Sortable`, `PreviewPanel`, `RulesModal`, and Lucide icons.
+- Reuse: all relevant helpers, state, commands, `PathField`, `DateTimeField`, `Sortable`, `PreviewPanel`, and Lucide icons.
 - Extend: CSS custom properties for palette, spacing, radii, and interaction states.
 - New components: none unless a tiny presentational extraction reduces repeated markup.
 - Assets: none.
@@ -154,6 +155,6 @@
 - Run `npm run build`.
 - Launch browser preview and inspect the populated demo state.
 - Capture and compare the main viewport at 1280px and 1080px in both supported languages.
-- Check focus, hover, selected, disabled, modal, localized date popover, quick ranges, empty preview, language persistence, and status colors.
+- Check focus, hover, selected, disabled, localized date popover, quick ranges, archive actions, empty preview, language persistence, and status colors.
 - Confirm all existing actions remain wired and the table remains readable.
 - Reject any result that resembles a generic neon dashboard, adds ornamental cards, or makes scan/sync less obvious than before.
