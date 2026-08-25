@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "targets": {
+    "/": {
+      "targetKind": "existing-ui",
+      "projectId": "e6e70097-23a5-4032-91b3-60ed40f08dde",
+      "baselineDraftId": "66423ea5-ff6f-466a-b5f6-34676dcd2c87",
+      "activeDraftId": "967026bd-39eb-407f-b419-3470f1466638",
+      "designSystemPath": ".superdesign/design-system.md",
+      "referenceIds": [
+        "da7a378a-dbb5-46c4-ad0e-3038a898624c"
+      ],
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        "PROJECT_DESIGN.md",
+        "src/main.tsx",
+        "src/i18n.ts",
+        "src/styles.css"
+      ],
+      "fingerprints": {
+        ".superdesign/design-system.md": "7928c85180b78785af7dc8ac6c23d1b44aff82a2a10673aed250da3b1431b4e5",
+        "PROJECT_DESIGN.md": "3231ae63e3ce2220ed60f8953fc0a970a849c90a98eb30ae4ebd61265119ee45",
+        "src/main.tsx": "818b01147a5121c3575ad7b34ea98e751888a480be611b99c8de68059719c4de",
+        "src/i18n.ts": "de21a14f490f2c9c24ba7e9d5dcc919de5f2f307da25d37776ecbe88ac7d3939",
+        "src/styles.css": "db7b18697bb03e4c6ec08170969490da24a710c613c9c810853173b7cbc46aa7"
+      },
+      "components": [],
+      "drafts": {
+        "66423ea5-ff6f-466a-b5f6-34676dcd2c87": {
+          "title": "Codex Image Sync Baseline",
+          "visualDirection": "faithful current dark operational workspace",
+          "currentVersion": 1
+        },
+        "967026bd-39eb-407f-b419-3470f1466638": {
+          "title": "Codex Image Sync — Studio Rail",
+          "visualDirection": "light technical-paper three-zone workspace with a configuration rail and standard datetime/file-size fields",
+          "parentDraftId": "66423ea5-ff6f-466a-b5f6-34676dcd2c87",
+          "currentVersion": 2
+        },
+        "c01be25e-e37b-4d58-b481-479eff768e20": {
+          "title": "Codex Image Sync — Precision Split",
+          "visualDirection": "light technical-paper transfer strip with horizontal filters and 68/32 workspace split",
+          "parentDraftId": "66423ea5-ff6f-466a-b5f6-34676dcd2c87",
+          "currentVersion": 1
+        }
+      },
+      "updatedAt": "2026-08-24T10:23:54.1189046Z"
+    }
+  }
+}

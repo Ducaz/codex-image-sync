@@ -23,6 +23,9 @@ src-tauri/target/
 !.env.*.example
 *.local
 
+# Superdesign working files
+.superdesign/tmp/
+
 # OS files
 .DS_Store
 Thumbs.db

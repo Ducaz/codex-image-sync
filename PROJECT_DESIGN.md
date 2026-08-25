@@ -1,160 +1,106 @@
 # Codex Image Sync — Project Design
 
-## 1. Product Context
+## Product context
 
-- Product: a Tauri desktop utility for reviewing and syncing Codex-generated images.
-- Target user: a technical power user managing generated images across local folders.
-- Target surface: desktop-first operational workspace, with browser preview support.
-- Primary job-to-be-done: scan a source directory, isolate the right images, preview them, and sync the chosen set confidently.
-- Success criteria: the next action is always obvious; dense file data remains easy to scan; source, destination, filters, selection, preview, and sync status are visible without navigation.
-- Required data: paths, sessions, sizes, timestamps, sync status, selection, preview, pagination, summary counts, and operation feedback.
-- Required interactions: directory selection/opening, scan, filtering, quick date ranges, sorting, single/multi selection, file/session archiving, confirmed source deletion, preview, sync, pagination, and language switching.
-- Technical constraints: React 19, TypeScript, Tauri 2, existing `lucide-react` icons and `react-day-picker`; user-facing copy is centralized in `src/i18n.ts`; archive commands preserve relative paths and validate source boundaries.
+Codex Image Sync is a Tauri desktop utility for reviewing and syncing Codex-generated images across local folders. Its primary user is a technical power user who needs to scan a source, narrow the result set, inspect files, and sync a deliberate selection without leaving the main workspace.
 
-## 2. Existing UI Read
+The interface must keep directory selection, filtering, file selection, preview, sync state, pagination, and operation feedback directly available. The existing React state, Tauri commands, archive/delete safeguards, sorting, selection modes, and English/Simplified Chinese behavior remain product requirements.
 
-- Current vocabulary: deep blue canvas, translucent rounded panels, cyan/blue accents, compact data table.
-- Preserve: dark cool tone, two-pane list/preview workspace, real-time status footer, consistent English and Simplified Chinese terminology, existing icons and controls.
-- Reuse: current state, helpers, Tauri calls, table model, date picker, and all remaining product behavior.
-- Evolve: flatten the card stack, make the sync action dominant, group configuration by task, improve table hierarchy, and make status legible at a glance.
-- Remove or avoid: decorative gradient blobs, uniform 22px radii, heavy blur on every surface, large marketing-style hero copy, excessive pills, and equal visual weight for every action.
-- Accessibility: retain native form controls and disabled states; add strong `:focus-visible` rings, sufficient contrast, and 34–40px control targets.
+## Accepted direction: Studio Rail
 
-## 3. Taste Direction
+Studio Rail is the accepted visual source of truth. The working draft is [Studio Rail v2](https://p.superdesign.dev/draft/967026bd-39eb-407f-b419-3470f1466638), on the [Superdesign canvas](https://superdesign.dev/teams/8fea240c-df1d-4cdd-9b84-9adb7878b5a5/projects/e6e70097-23a5-4032-91b3-60ed40f08dde).
 
-- Product identity: a precise local transfer console for generated visual assets.
-- Direction: graphite precision workspace with restrained cyan-blue operational signals.
-- Avoid: neon cyberpunk cockpit or generic glassmorphism dashboard.
-- Utility gain: luminance and spacing encode hierarchy, so users can distinguish configuration, data, selection, and execution faster.
-- Distinctive: a thin status rail, engineered path fields, crisp table selection, and a focused preview stage.
-- Quiet: supporting filters, pagination, borders, secondary actions, and decorative atmosphere.
+The direction is a light, technical-paper workspace: quiet off-white canvas, white operational surfaces, forest-green actions, compact type, fine dividers, and little decorative depth. It should feel like a precise desktop tool rather than a dashboard or marketing page.
 
-## 4. Selected References
+The shell is organized as:
 
-### Linear
+1. A compact command header for identity, pending count, language, scan, and sync.
+2. A fixed configuration rail for directories, filters, and sync strategy.
+3. A flexible file table that owns most of the width.
+4. A stable preview rail for the active image and metadata.
+5. A thin footer for operation messages and aggregate counts.
 
-- Fits for its dark-native luminance hierarchy, compact typography, subtle borders, and disciplined accent use.
-- Transfer: near-black graphite layers, quiet dividers, 6–10px functional radii, restrained indigo/cyan active states, dense data presentation.
-- Do not transfer: brand violet, marketing-scale typography, proprietary identity details.
-- Substitute: Codex Image Sync keeps its cool cyan signal color and Windows-native desktop density.
-- Risk: overly faint contrast; strengthen table text and interactive boundaries when needed.
+## Visual system
 
-### Raycast
+- Canvas: `#F6F7F4`.
+- Surface: `#FFFFFF`.
+- Recessed controls and media stage: `#EEF1EC`.
+- Selected row: `#E4F0E9`.
+- Primary ink: `#18201C`; secondary ink: `#4F5B54`; muted ink: `#7E8982`.
+- Hairline divider: `#D9DED9`; strong divider/control border: `#BFC8C1`.
+- Primary action and focus: forest `#1B4A38`; hover `#123B2D`; supporting mint `#BFE3CE`.
+- Success: `#287A55`; warning/pending: `#A66A1F`; destructive: `#C45145`.
+- UI type: `Segoe UI Variable`, then `Segoe UI` and system sans-serif.
+- Technical values: `Cascadia Mono`, then `Consolas` and monospace.
+- Radii: 3–6px. Static surfaces do not use shadows; the date popover may use one restrained floating shadow.
+- No ambient gradients, glows, glass blur, ornamental charts, decorative pills, or card-per-row styling.
 
-- Fits for its power-user tool character, tactile controls, compact command surfaces, and clear interaction feedback.
-- Transfer: subtle inset highlights, cool-black canvas, purposeful icon buttons, readable dark-mode type, focused popovers.
-- Do not transfer: red brand stripes, oversized pill CTAs, cinematic marketing spacing, macOS-specific ornament.
-- Substitute: rectangular Windows-friendly controls and cyan focus rings.
-- Risk: excessive shadow detail; reserve tactile depth for primary actions, inputs, popovers, and dialogs.
+## Component rules
 
-## 5. Visual Theme & Atmosphere
+### Header
 
-- Thesis: one continuous instrument panel, divided by precise lines and luminance rather than floating glass cards.
-- Tone: calm, technical, controlled, quietly premium.
-- Personality: confident utility with no decorative spectacle.
-- First viewport: product identity and readiness on the left; scan and sync controls on the right; directories and work surface immediately below.
-- Weight priority: sync action, selected/pending counts, file list, preview, paths, filters, then secondary settings.
+The header is one compact row at desktop widths. Product identity stays at the left; the pending count and primary actions stay at the right. Sync is the only solid forest button. Secondary buttons remain white with a fine border.
 
-## 6. Color Palette & Roles
+### Configuration rail
 
-- Canvas: `#080a0d`.
-- Primary surface: `#0d1014`.
-- Elevated surface: `#12161b`.
-- Hover/selected surface: `#172029` / translucent cyan.
-- Primary text: `#f1f4f7`; secondary: `#b4bdc8`; muted: `#717c89`.
-- Accent/CTA: `#4cc9f0`; stronger action gradient may shift subtly to `#3b82f6`.
-- Divider: `rgba(255,255,255,.07)`; strong border: `rgba(255,255,255,.12)`.
-- Focus: `0 0 0 3px rgba(76,201,240,.18)` plus a solid cyan edge.
-- Success: `#57d19a`; warning: `#f0b35a`; error/destructive: `#f27683`.
-- Constraint: color communicates action or state only; no ambient gradient blobs.
+The rail is 252px at the 1280px reference width and may tighten slightly at narrower desktop widths. Sections use dividers rather than separate cards. Labels are explicit and compact.
 
-## 7. Typography Rules
+Directory controls show Source and Target as separate standard groups. Each group exposes a Choose button and an open-folder action without hiding the current path.
 
-- UI: Inter when available, then `Segoe UI Variable`, `Segoe UI`, system sans-serif; enable `calt`, `kern`, and `ss03` where supported.
-- Mono: `Cascadia Mono`, `SFMono-Regular`, `Consolas`, monospace for paths and technical values.
-- App title: 20–22px, weight 600, tight tracking; no oversized hero.
-- Section headings: 13–14px, weight 600.
-- Body/control text: 13px, weight 450–500, 1.4 line height.
-- Labels/captions: 11–12px, weight 500, muted; uppercase only for very short system labels.
-- Table: 12.5–13px with tabular numerals for size, time, and counts.
+### Datetime filter
 
-## 8. Component Styling
+Created contains two direct native date-time fields: Start and End. Each field uses the platform picker and updates the filter immediately. Do not add a full calendar popover, separate time field, quick-range row, Clear action, or Done action; the shared Reset filters action clears both values.
 
-- Shell: full-height grid with a compact command header, directory rail, filter strip, main split workspace, and status bar.
-- Header: flat canvas, bottom divider, 12–16px padding; language selector stays compact; primary sync button receives the strongest fill and selected-count feedback.
-- Paths: two compact inset fields with mono truncation, leading folder cue, and paired choose/open actions.
-- Filters: one restrained surface; date and size controls grouped; switches aligned as secondary tools; changing result-affecting controls triggers a debounced scan.
-- Buttons: 7px radius, fine border, subtle top inset highlight; hover brightens surface, active compresses by 1px, disabled loses contrast; focus-visible always explicit.
-- Inputs: canvas-level background, 7px radius, visible label, cyan focus edge; native checkboxes use accent color.
-- Table: sticky header, 36–40px rows, minimal horizontal separators, tabular metadata, quiet hover, cyan selection rail/check state; no card-per-row treatment.
-- Status badges: compact tinted text with a small dot; color remains semantic.
-- Preview: dark recessed stage with checker texture only inside the media area; metadata anchored below.
-- Empty/loading/error: use existing product message area and preview placeholder; no invented illustrations.
-- Popover: elevated graphite surface, 10–12px radius, strong border and focused shadow; the date popover keeps a spacious calendar and places 1/3/7/30-day shortcuts on the bottom action row.
-- Icons: existing Lucide set at 14–18px, consistent 1.75–2px stroke; no decorative icons.
+### File-size filter
 
-## 9. Layout Principles
+File size uses one compact compound control: a comparison select followed by a numeric field with an inline unit suffix. An empty value means no size filter; entering a value applies it immediately, and Reset filters clears it. Do not add an enable checkbox or a separate unit selector.
 
-- Spacing scale: 4, 6, 8, 12, 16, 20, 24px.
-- Container: edge-to-edge desktop shell with 14–18px outer padding; no marketing max-width.
-- Grid: table flexes; preview remains 300–420px and may use the existing configured width.
-- Density: operationally compact, with whitespace between groups rather than around every control.
-- Desktop priority: optimize 1080px+ width and 720px+ height.
-- Narrow layout: below 960px stack preview beneath the table, allow toolbars to wrap, and avoid horizontal page overflow except within the table; English filter labels may move strategy controls to a second row below 1440px.
+### Table and preview
 
-## 10. Depth, Motion, And Interaction
+The table uses a sticky recessed header, compact 38px rows, thin separators, tabular metadata, and a pale green selected state with a forest selection rail. Actions remain available and may scroll within their toolbar at constrained widths rather than forcing page-level overflow.
 
-- Level 0: canvas; level 1: grouped surfaces; level 2: inputs/table stage; level 3: popovers/dialogs.
-- Use luminance and borders before shadows; only floating layers receive an external shadow.
-- Transitions: 120–180ms ease-out for color, border, opacity, and transform.
-- No looping animation; scan/sync may rotate the existing refresh icon only while work is active if state supports it.
-- Pointer targets: minimum 34px desktop; critical actions 38–40px.
+The preview uses a recessed media stage inside a stable right rail. File path, session, size, and status remain visible. Empty/browser preview states reuse existing product messages and icons.
 
-## 11. Do's And Don'ts
+### Footer
 
-### Do
+The footer is quiet and persistent. The operation message is left aligned; aggregate counts are right aligned at desktop widths. Semantic colors are reserved for readiness and state.
 
-- Keep all current workflows visible and fast.
-- Use one cyan-blue interaction language consistently.
-- Let the data table and preview dominate the screen.
-- Make selection count and readiness clear before sync.
-- Preserve native behavior and keyboard focus.
-- Keep archiving reversible through the preserved `.codex/.archived_images` structure.
-- Keep irreversible source deletion visually distinct and require confirmation.
-- Verify both English and Simplified Chinese after changing layout or copy.
+## Interaction and accessibility
 
-### Don't
+- Interactive targets are at least 32px on desktop; the primary action is 36px.
+- Buttons, inputs, and selects receive a solid two-pixel forest focus ring with offset.
+- Native checkboxes use the forest accent and retain keyboard behavior.
+- Disabled state is communicated through both native disabling and reduced opacity.
+- Table rows preserve click, Ctrl/Cmd-click, and Shift-click selection behavior.
+- Source deletion remains visually destructive and requires confirmation.
+- Archive and delete operations continue to rely on backend source-boundary validation.
+- All user-facing copy remains in `src/i18n.ts`, with aligned English and Simplified Chinese keys.
 
-- Add navigation, dashboards, fake analytics, illustrations, or new dependencies.
-- Copy Linear violet or Raycast red identity.
-- Use blur, glow, gradients, pills, or shadows as decoration.
-- Hide operational controls behind menus solely for visual cleanliness.
-- Bypass source-boundary validation for archive or delete operations.
+## Responsive behavior
 
-## 12. Localization
+- The Tauri window enforces a 1080px minimum width and 720px minimum height so the supported desktop experience never collapses below the three-column workspace.
+- At 1280px and 1080px, use the three-column Studio Rail layout.
+- Narrower browser-preview layouts may reflow for development convenience, but they are not supported desktop window sizes.
+- The table may scroll horizontally inside its own region.
+- Native date-time controls must remain legible and unclipped inside the rail.
 
-- Supported locales: English (`en`) and Simplified Chinese (`zh-CN`); both are first-class product surfaces.
-- Default: use the saved preference when present, otherwise resolve from the system/browser language; switching language updates the document language and persists locally.
-- Source of truth: all user-facing strings and dynamic operation messages live in `src/i18n.ts`; locale objects keep the same keys and compatible formatter signatures.
-- Consistency: do not mix languages within one locale. Product names, filesystem values, session identifiers, `KiB`/`MiB`, and platform names such as Rust or Tauri may remain language-neutral.
-- Date behavior: month captions, weekdays, accessibility labels, time labels, quick ranges, and confirmation actions must follow the active locale.
-- Layout resilience: English copy is often longer, so controls may move to a second row instead of shrinking, clipping, or overlapping; language changes must not alter workflow or saved scan configuration.
-- Accessibility: localize visible labels, placeholders, titles, and `aria-label` text together; keep native select and keyboard behavior.
+## Implementation mapping
 
-## 13. Implementation Mapping
+- `src/main.tsx`: application structure, standard filter markup, existing behavior, and accessible labels.
+- `src/styles.css`: Studio Rail tokens, three-column layout, control styling, table/preview styling, and responsive states.
+- `src/i18n.ts`: localized section and field labels plus all existing application messages.
+- `.superdesign/design-system.md`: reusable visual-system handoff.
+- `.superdesign/resume.json`: Superdesign project/draft continuity and source fingerprints.
 
-- Change: `src/main.tsx` markup hierarchy and accessible labels where useful; `src/i18n.ts` localized copy and language resolution; `src/styles.css` visual system and responsive behavior.
-- Reuse: all relevant helpers, state, commands, `PathField`, `DateTimeField`, `Sortable`, `PreviewPanel`, and Lucide icons.
-- Extend: CSS custom properties for palette, spacing, radii, and interaction states.
-- New components: none unless a tiny presentational extraction reduces repeated markup.
-- Assets: none.
-- Copy: keep English and Simplified Chinese keys aligned; brand names, file identifiers, and binary size units remain language-neutral.
+No new runtime dependencies or image assets are required. Existing Lucide icons remain the component source.
 
-## 14. Evaluation Plan
+## Verification criteria
 
-- Run `npm run build`.
-- Launch browser preview and inspect the populated demo state.
-- Capture and compare the main viewport at 1280px and 1080px in both supported languages.
-- Check focus, hover, selected, disabled, localized date popover, quick ranges, archive actions, empty preview, language persistence, and status colors.
-- Confirm all existing actions remain wired and the table remains readable.
-- Reject any result that resembles a generic neon dashboard, adds ornamental cards, or makes scan/sync less obvious than before.
+- `npm run build` passes.
+- `cargo test --manifest-path src-tauri/Cargo.toml` passes.
+- English and Simplified Chinese are checked at 1280px and 1080px.
+- The desktop window cannot be resized below 1080px wide or 720px high.
+- The Start and End fields open the localized date popover; shortcuts appear only in that popover.
+- File-size Condition, Value, and Unit are disabled before Enabled and usable after Enabled.
+- Scan, sort, selection, preview, archive, delete, sync, pagination, status, and language controls remain wired.
+- The rendered result matches Studio Rail in layout, palette, typography, density, dividers, control treatment, and semantic states.

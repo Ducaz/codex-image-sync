@@ -3,12 +3,8 @@ import { createRoot } from "react-dom/client";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openPath } from "@tauri-apps/plugin-opener";
-import { DayPicker } from "react-day-picker";
-import { enUS, zhCN } from "react-day-picker/locale";
-import "react-day-picker/style.css";
 import {
   Archive,
-  Check,
   ChevronsUpDown,
   Copy,
   Eye,
@@ -106,21 +102,7 @@ function composeDateTime(date: string, time: string): Date | null {
 
 function composeDateTimeInput(date: string, time: string): string {
   if (!date.trim()) return "";
-  return `${date}T${time || "00:00:00"}`;
-}
-
-function formatDateOnly(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function parseDateOnly(value: string): Date | undefined {
-  if (!value) return undefined;
-  const [year, month, day] = value.split("-").map(Number);
-  if (!year || !month || !day) return undefined;
-  return new Date(year, month - 1, day);
+  return `${date}T${normalizeTime(time).slice(0, 5)}`;
 }
 
 function normalizeTime(value: string): string {
@@ -212,7 +194,6 @@ function App() {
   const [sortDirection, setSortDirection] = useState<SortDirection>("none");
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(20);
-  const [openDatePicker, setOpenDatePicker] = useState<"start" | "end" | null>(null);
   const [message, setMessage] = useState(text.readyScan);
   const scanTimer = useRef<number | null>(null);
 
@@ -223,7 +204,7 @@ function App() {
   const pagedItems = sortedVisible.slice(safePageIndex * pageSize, safePageIndex * pageSize + pageSize);
   const selectedItems = sortedVisible.filter((item) => selected.has(item.relativePath));
   const selectedPendingCount = selectedItems.filter((item) => item.status === "pending").length;
-  const previewItem = sortedVisible.find((item) => item.relativePath === lastSelectedPath) ?? selectedItems[0] ?? pagedItems[0];
+  const previewItem = selectedItems.find((item) => item.relativePath === lastSelectedPath) ?? selectedItems[0];
 
   useEffect(() => {
     void boot();
@@ -361,18 +342,6 @@ function App() {
     }, 350);
   }
 
-  function applyRecentDays(days: number) {
-    const end = new Date();
-    const start = new Date(end);
-    start.setDate(end.getDate() - days + 1);
-    void updateConfig({
-      startDate: formatDateOnly(start),
-      startTime: "00:00:00",
-      endDate: formatDateOnly(end),
-      endTime: "23:59:59",
-    });
-  }
-
   function changeLanguage(nextLanguage: Language) {
     setLanguage(nextLanguage);
     setMessage(translations[nextLanguage].readyScan);
@@ -451,7 +420,11 @@ function App() {
     }
   }
 
-  function toggleSelection(item: ImageItem, event: React.MouseEvent<HTMLTableRowElement>) {
+  function toggleSelection(
+    item: ImageItem,
+    event: Pick<React.MouseEvent, "shiftKey" | "ctrlKey" | "metaKey">,
+    allowDeselect = false,
+  ) {
     const relativePath = item.relativePath;
     if (event.shiftKey) {
       setSelectionMode("multi");
@@ -483,6 +456,11 @@ function App() {
     }
 
     if (selectionMode === "single") {
+      if (allowDeselect && selected.has(relativePath)) {
+        setSelected(new Set());
+        setLastSelectedPath(null);
+        return;
+      }
       setSelected(new Set([relativePath]));
       setLastSelectedPath(relativePath);
       return;
@@ -500,16 +478,18 @@ function App() {
   return (
     <main className="app-shell">
       <header className="command-header">
-        <div className="product-mark" aria-hidden="true"><Sparkles size={17} /></div>
-        <div className="product-copy">
-          <div className="brand-row"><span>Codex Image Sync</span><span className="runtime-badge">{desktopRuntime ? text.desktop : text.preview}</span></div>
-          <h1>{text.appTitle}</h1>
-        </div>
-        <div className="header-status">
-          <span>{text.pending}</span>
-          <strong>{summary.pending}</strong>
+        <div className="brand-lockup">
+          <div className="product-mark" aria-hidden="true"><Sparkles size={17} /></div>
+          <div className="product-copy">
+            <div className="brand-row"><span>Codex Image Sync</span><span className="runtime-badge">{desktopRuntime ? text.desktop : text.preview}</span></div>
+            <h1>{text.appTitle}</h1>
+          </div>
         </div>
         <div className="hero-actions">
+          <div className="header-status">
+            <span>{text.pending}</span>
+            <strong>{summary.pending}</strong>
+          </div>
           <label className="language-switcher">
             <Languages size={15} aria-hidden="true" />
             <select aria-label={text.language} value={language} onChange={(event) => changeLanguage(event.target.value as Language)}>
@@ -524,69 +504,74 @@ function App() {
         </div>
       </header>
 
-      <section className="path-grid" aria-label={text.syncDirectories}>
-        <PathField label={text.source} value={config.sourceDir} onChoose={() => chooseDirectory("source")} onOpen={() => openDirectory(config.sourceDir, text.source)} text={text} />
-        <PathField label={text.target} value={config.targetDir} onChoose={() => chooseDirectory("target")} onOpen={() => openDirectory(config.targetDir, text.target)} text={text} />
-      </section>
+      <section className="studio-workspace">
+        <aside className="config-rail" aria-label={text.configuration}>
+          <div className="rail-heading">
+            <div><Settings2 size={15} /><span>{text.configuration}</span></div>
+            <button className="quiet-button" onClick={() => updateConfig({ startDate: "", startTime: "00:00:00", endDate: "", endTime: "00:00:00", sizeEnabled: false, sizeValue: "", sizeUnit: "KiB" })}><X size={14} />{text.resetFilters}</button>
+          </div>
 
-      <section className="control-panel">
-        <div className="control-heading">
-          <div><Settings2 size={15} /><span>{text.filterStrategy}</span></div>
-          <button className="quiet-button" onClick={() => updateConfig({ startDate: "", endDate: "", sizeEnabled: false, sizeValue: "" })}><X size={14} />{text.resetFilters}</button>
-        </div>
-        <div className="control-content">
-          <div className="filter-group time-grid">
-            <span className="group-label">{text.createdTime}</span>
+          <section className="rail-section directory-section" aria-label={text.syncDirectories}>
+            <h2>{text.directories}</h2>
+            <PathField label={text.source} value={config.sourceDir} onChoose={() => chooseDirectory("source")} onOpen={() => openDirectory(config.sourceDir, text.source)} text={text} />
+            <PathField label={text.target} value={config.targetDir} onChoose={() => chooseDirectory("target")} onOpen={() => openDirectory(config.targetDir, text.target)} text={text} />
+          </section>
+
+          <section className="rail-section date-section">
+            <h2>{text.createdTime}</h2>
             <DateTimeField
               label={text.start}
               placeholder={text.unlimited}
               date={config.startDate}
               time={config.startTime}
-              open={openDatePicker === "start"}
-              onToggle={() => setOpenDatePicker(openDatePicker === "start" ? null : "start")}
-              onClose={() => setOpenDatePicker(null)}
               onChange={(value) => updateConfig({ startDate: value.date, startTime: value.time })}
-              onPreset={applyRecentDays}
-              language={language}
-              text={text}
             />
             <DateTimeField
               label={text.end}
               placeholder={text.unlimited}
               date={config.endDate}
               time={config.endTime}
-              open={openDatePicker === "end"}
-              onToggle={() => setOpenDatePicker(openDatePicker === "end" ? null : "end")}
-              onClose={() => setOpenDatePicker(null)}
               onChange={(value) => updateConfig({ endDate: value.date, endTime: value.time })}
-              onPreset={applyRecentDays}
-              language={language}
-              text={text}
             />
-          </div>
-          <div className="filter-group size-filter">
-            <label className="size-filter-toggle">
-              <input className="size-filter-switch" aria-label={`${text.fileSize}: ${text.enabled}`} type="checkbox" checked={config.sizeEnabled} onChange={(event) => updateConfig({ sizeEnabled: event.target.checked })} />
-              <span className="group-label">{text.fileSize}</span>
-            </label>
-            <div className={`size-filter-control ${config.sizeEnabled ? "active" : ""}`}>
-              <select aria-label={text.sizeCondition} value={config.sizeOperator} onChange={(event) => updateConfig({ sizeOperator: event.target.value as AppConfig["sizeOperator"] })}><option value="greater">{text.greater}</option><option value="less">{text.less}</option></select>
-              <input aria-label={text.sizeValue} inputMode="decimal" value={config.sizeValue} onChange={(event) => updateConfig({ sizeValue: event.target.value })} placeholder={text.numericValue} />
-              <select aria-label={text.sizeUnit} value={config.sizeUnit} onChange={(event) => updateConfig({ sizeUnit: event.target.value as AppConfig["sizeUnit"] })}><option value="KiB">KiB</option><option value="MiB">MiB</option></select>
-            </div>
-          </div>
-          <div className="filter-group switches">
-            <span className="group-label">{text.strategy}</span>
-            <label className="toggle"><input type="checkbox" checked={config.forceOverwrite} onChange={(event) => updateConfig({ forceOverwrite: event.target.checked })} /><span>{text.forceOverwrite}</span></label>
-            <label className="toggle"><input type="checkbox" checked={config.showHiddenItems} onChange={(event) => updateConfig({ showHiddenItems: event.target.checked })} /><span>{text.showProcessed}</span></label>
-          </div>
-        </div>
-      </section>
+          </section>
 
-      <section className="workspace">
+          <section className="rail-section size-filter">
+            <h2>{text.fileSize}</h2>
+            <div className="size-filter-control">
+              <select className="size-operator" aria-label={text.sizeCondition} value={config.sizeOperator} onChange={(event) => updateConfig({ sizeOperator: event.target.value as AppConfig["sizeOperator"] })}>
+                <option value="greater">{text.greater}</option>
+                <option value="less">{text.less}</option>
+              </select>
+              <label className="size-value-field">
+                <span className="visually-hidden">{text.sizeValue}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  aria-label={text.sizeValue}
+                  value={config.sizeValue}
+                  onChange={(event) => {
+                    const sizeValue = event.target.value;
+                    void updateConfig({ sizeValue, sizeEnabled: Boolean(sizeValue.trim()) });
+                  }}
+                  placeholder={text.anySize}
+                />
+                <span className="size-unit" aria-hidden="true">{config.sizeUnit}</span>
+              </label>
+            </div>
+          </section>
+
+          <section className="rail-section strategy-section">
+            <h2>{text.strategy}</h2>
+            <label className="check-row"><input type="checkbox" checked={config.forceOverwrite} onChange={(event) => updateConfig({ forceOverwrite: event.target.checked })} /><span>{text.forceOverwrite}</span></label>
+            <label className="check-row"><input type="checkbox" checked={config.showHiddenItems} onChange={(event) => updateConfig({ showHiddenItems: event.target.checked })} /><span>{text.showProcessed}</span></label>
+          </section>
+        </aside>
+
         <div className="table-panel">
           <div className="table-toolbar">
             <div className="panel-title"><Search size={16} /><span>{text.imageList}</span><span className="result-count">{sortedVisible.length}</span></div>
+            <span className="visually-hidden" aria-live="polite" aria-atomic="true">{text.selectionCount(selected.size)}</span>
             <div className="toolbar-actions">
               <div className="segmented">
                 <button aria-pressed={selectionMode === "single"} className={selectionMode === "single" ? "active" : ""} onClick={() => changeSelectionMode("single")}>{text.single}</button>
@@ -604,16 +589,44 @@ function App() {
           </div>
           <div className="table-scroll">
             <table>
-              <thead><tr><th className="check-col"></th><Sortable label={text.file} column="relativePath" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.session} column="session" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.size} column="sizeBytes" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.time} column="createdAt" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.status} column="status" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /></tr></thead>
+              <thead><tr><th className="check-col"><span className="visually-hidden">{text.selection}</span></th><Sortable label={text.file} column="relativePath" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.session} column="session" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.size} column="sizeBytes" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.status} column="status" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /><Sortable label={text.time} column="createdAt" sortKey={sortKey} direction={sortDirection} onSort={toggleSort} /></tr></thead>
               <tbody>
                 {pagedItems.length ? pagedItems.map((item) => (
-                  <tr key={item.relativePath} className={selected.has(item.relativePath) ? "selected" : ""} onClick={(event) => toggleSelection(item, event)}>
-                    <td><span className="check">{selected.has(item.relativePath) && <Check size={14} />}</span></td>
+                  <tr key={item.relativePath} className={selected.has(item.relativePath) ? "selected" : ""} aria-selected={selected.has(item.relativePath)} onClick={(event) => toggleSelection(item, event)}>
+                    <td className="row-select-cell">
+                      <label className="row-select-target" onClick={(event) => event.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={selected.has(item.relativePath)}
+                        aria-label={text.selectFile(item.relativePath)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggleSelection(item, event, true);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === " " || event.key === "Enter") {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            toggleSelection(
+                              item,
+                              {
+                                shiftKey: event.shiftKey,
+                                ctrlKey: event.ctrlKey,
+                                metaKey: event.metaKey,
+                              },
+                              true,
+                            );
+                          }
+                        }}
+                        onChange={(event) => event.stopPropagation()}
+                        />
+                      </label>
+                    </td>
                     <td className="path-cell" title={item.relativePath}>{item.relativePath}</td>
                     <td title={item.session}>{item.session}</td>
                     <td>{formatSize(item.sizeBytes)}</td>
-                    <td>{item.createdAt.replace("T", " ").slice(0, 19)}</td>
                     <td><span className={`status ${item.status}`}>{statusText(item.status, text)}</span></td>
+                    <td>{item.createdAt.replace("T", " ").slice(0, 19)}</td>
                   </tr>
                 )) : <tr className="empty-row"><td colSpan={6}><ImageIcon size={20} /><span>{text.emptyResults}</span></td></tr>}
               </tbody>
@@ -634,7 +647,7 @@ function App() {
       </section>
 
       <footer className="status-footer">
-        <span className="status-message"><span className="status-pulse" aria-hidden="true" />{message}</span>
+        <span className="status-message" role="status" aria-live="polite" aria-atomic="true"><span className="status-pulse" aria-hidden="true" />{message}</span>
         <div className="mini-stats">
           <Stat label={text.total} value={summary.total} />
           <Stat label={text.synced} value={summary.synced} />
@@ -650,10 +663,14 @@ function App() {
 function PathField({ label, value, onChoose, onOpen, text }: { label: string; value: string; onChoose: () => void; onOpen: () => void; text: Messages }) {
   return (
     <div className="path-field">
-      <span className="path-label">{label}</span>
-      <code title={value}>{winPath(value || text.notSelected)}</code>
-      <button onClick={onChoose}><FolderOpen size={16} />{text.choose}</button>
-      <button className="icon-button" aria-label={text.openFolder(label)} title={text.openFolder(label)} onClick={onOpen} disabled={!value.trim()}><ExternalLink size={15} /></button>
+      <div className="path-field-heading">
+        <span className="path-label">{label}</span>
+        <button onClick={onChoose}><FolderOpen size={14} />{text.choose}</button>
+      </div>
+      <div className="path-field-value">
+        <code title={value}>{winPath(value || text.notSelected)}</code>
+        <button className="icon-button" aria-label={text.openFolder(label)} title={text.openFolder(label)} onClick={onOpen} disabled={!value.trim()}><ExternalLink size={14} /></button>
+      </div>
     </div>
   );
 }
@@ -663,83 +680,34 @@ function DateTimeField({
   placeholder,
   date,
   time,
-  open,
-  onToggle,
-  onClose,
   onChange,
-  onPreset,
-  language,
-  text,
 }: {
   label: string;
   placeholder: string;
   date: string;
   time: string;
-  open: boolean;
-  onToggle: () => void;
-  onClose: () => void;
   onChange: (value: { date: string; time: string }) => void;
-  onPreset: (days: number) => void;
-  language: Language;
-  text: Messages;
 }) {
   const value = composeDateTimeInput(date, time);
-  const display = value ? value.replace("T", " ") : "";
-  const selectedDate = parseDateOnly(date);
 
   return (
-    <div className="datetime-field">
+    <label className="datetime-field">
       <span>{label}</span>
-      <input
-        className="datetime-display"
-        type="text"
-        readOnly
-        value={display}
-        placeholder={placeholder}
-        onClick={onToggle}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") onToggle();
-        }}
-      />
-      {open && (
-        <div className="datetime-popover">
-          <div className="datetime-calendar">
-            <DayPicker
-              mode="single"
-              locale={language === "zh-CN" ? zhCN : enUS}
-              selected={selectedDate}
-              onSelect={(selectedDay) => {
-                if (selectedDay) onChange({ date: formatDateOnly(selectedDay), time: normalizeTime(time) });
-              }}
-            />
-          </div>
-          <label className="time-input">
-            <span>{text.time}</span>
-            <input type="time" step={1} value={normalizeTime(time)} onChange={(event) => onChange({ date, time: normalizeTime(event.target.value) })} />
-          </label>
-          <div className="datetime-actions">
-            <div className="quick-ranges" aria-label={text.quickRange}>
-              {[1, 3, 7, 30].map((days) => (
-                <button
-                  key={days}
-                  type="button"
-                  onClick={() => {
-                    onPreset(days);
-                    onClose();
-                  }}
-                >
-                  {text.recentDays(days)}
-                </button>
-              ))}
-            </div>
-            <div className="datetime-confirm">
-              <button className="ghost" onClick={() => onChange({ date: "", time: "00:00:00" })}>{text.clear}</button>
-              <button onClick={onClose}>{text.done}</button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+      <span className="datetime-control">
+        <input
+          className="datetime-display"
+          type="datetime-local"
+          step={60}
+          value={value}
+          aria-label={`${label}: ${placeholder}`}
+          onInput={(event) => {
+            const [nextDate = "", nextTime = ""] = event.currentTarget.value.split("T");
+            onChange({ date: nextDate, time: normalizeTime(nextTime) });
+          }}
+        />
+        {!date && <span className="datetime-empty" aria-hidden="true">{placeholder}</span>}
+      </span>
+    </label>
   );
 }
 
